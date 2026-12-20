@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections import deque
 from collections.abc import Callable
 import logging
 from pathlib import Path
@@ -13,6 +15,7 @@ from aiohttp import web
 import voluptuous as vol
 
 from homeassistant.components import frontend, panel_custom, tts, websocket_api
+from homeassistant.components.ffmpeg import get_ffmpeg_manager
 from homeassistant.components.http import (
     KEY_HASS,
     KEY_HASS_USER,
@@ -25,7 +28,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_set_service_schema
 from homeassistant.loader import async_get_integration
-from homeassistant.util import slugify, ulid
+from homeassistant.util import dt as dt_util, slugify, ulid
 from homeassistant.util.yaml import load_yaml_dict
 
 from .const import (
@@ -110,6 +113,7 @@ class AvatarManager:
         self.displays: dict[Any, tuple[str, Any, str]] = {}
         self._last: dict[str, str] = {}
         self.live: dict[str, LiveSession] = {}
+        self.live_log: deque[dict[str, Any]] = deque(maxlen=10)
 
     @property
     def language(self) -> str:
@@ -234,6 +238,29 @@ class AvatarManager:
             _LOGGER.warning("No speech for the avatar: %s", err)
             return None
         return {"url": stream.url, "rate": rate}
+
+    async def async_sound(self, text: str) -> bytes | None:
+        """Speak a text as raw 16 kHz sound, to test the hearing."""
+        voice = self._recorded_voice(self.language) or {}
+        engine = tts.async_resolve_engine(self.hass, voice.get("engine"))
+        if not engine:
+            return None
+        source = tts.generate_media_source_id(
+            self.hass,
+            text,
+            engine,
+            voice.get("language") or self._tts_language(engine),
+            {"voice": voice["voice"]} if voice else None,
+        )
+        _, data = await tts.async_get_media_source_audio(self.hass, source)
+        process = await asyncio.create_subprocess_exec(
+            get_ffmpeg_manager(self.hass).binary,
+            *("-loglevel", "error", "-i", "-", "-f", "s16le", "-ar", "16000", "-ac", "1", "-"),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+        )
+        sound, _ = await process.communicate(data)
+        return sound or None
 
     def _recorded_voice(self, lang: str) -> dict[str, str] | None:
         """Find the voice of the shipped recordings in an installed engine."""
@@ -363,7 +390,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         ]
     )
     hass.http.register_view(AvatarUploadView())
-    for command in (ws_live, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene):
+    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene):
         websocket_api.async_register_command(hass, command)
 
     async def show(call: ServiceCall) -> None:
@@ -486,12 +513,15 @@ def ws_live(hass, connection, msg):
 
     handler, unregister = connection.async_register_binary_handler(audio)
     manager.live[key] = session
+    started = dt_util.now().isoformat(timespec="seconds")
     task = hass.async_create_background_task(session.run(), "avatar live")
 
     @callback
     def stop() -> None:
         unregister()
-        manager.live.pop(key, None)
+        if manager.live.pop(key, None):
+            stats = {k: v for k, v in session.stats.items() if k != "first_audio"}
+            manager.live_log.append({"start": started, **stats})
         task.cancel()
 
     connection.subscriptions[msg["id"]] = stop
@@ -520,7 +550,8 @@ def ws_live_send(hass, connection, msg):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "avatar/live_check",
-        vol.Optional("text", default="Hallo, bitte stelle dich kurz vor."): str,
+        vol.Optional("text", default="Guten Abend, bitte stelle dich kurz vor."): str,
+        vol.Optional("hear", default=False): bool,
         **LIVE,
     }
 )
@@ -528,7 +559,20 @@ def ws_live_send(hass, connection, msg):
 async def ws_live_check(hass, connection, msg):
     """Test whether Gemini Live works with this account."""
     session = _live_session(hass, connection, msg, lambda _: None)
-    connection.send_result(msg["id"], await async_check(hass, session, msg["text"]))
+    audio = None
+    if msg["hear"] and not (audio := await _manager(hass).async_sound(msg["text"])):
+        connection.send_error(msg["id"], "no_voice", "No voice to ask the question")
+        return
+    result = await async_check(hass, session, msg["text"], audio)
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "avatar/live_status"})
+@callback
+def ws_live_status(hass, connection, msg):
+    """Return figures of the latest live conversations, without their content."""
+    connection.send_result(msg["id"], {"sessions": list(_manager(hass).live_log)})
 
 
 @websocket_api.websocket_command(

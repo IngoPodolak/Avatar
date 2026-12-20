@@ -1,9 +1,10 @@
 // Spracherkennung über die Assist-Pipeline von Home Assistant.
 const BASE=new URL('./',import.meta.url).href,Q=new URL(import.meta.url).search;
+const{openMic}=await import(BASE+'mic.js'+Q);
 export const canListen=()=>!!(window.isSecureContext&&navigator.mediaDevices?.getUserMedia&&window.AudioWorkletNode);
 export class Listener{
  constructor(hass,pipeline,on){this.h=hass;this.p=pipeline;this.on=on}
- async start(){const md=navigator.mediaDevices;this.st=await md.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(this.off)return this.mic();
+ async start(){this.st=await openMic();if(this.off)return this.mic();
   const C=this.ac=new(window.AudioContext||window.webkitAudioContext)();await C.audioWorklet.addModule(BASE+'mic-worklet.js'+Q);if(this.off)return this.mic();if(C.state=='suspended')await C.resume();const src=C.createMediaStreamSource(this.st),n=this.node=new AudioWorkletNode(C,'avatar-mic'),z=C.createGain();z.gain.value=0;src.connect(n).connect(z).connect(C.destination);let wait=[];
   n.port.onmessage=({data})=>{if(this.done)return;this.on.level?.(data.l);if(this.id==null){wait.push(data.a);if(wait.length>200)wait.shift();return}for(const a of wait)this.send(a);wait=[];this.send(data.a)};
   this.unsub=await this.h.connection.subscribeMessage(e=>this.event(e),{type:'assist_pipeline/run',start_stage:'stt',end_stage:'stt',input:{sample_rate:C.sampleRate},...(this.p?{pipeline:this.p}:{})});if(this.off)this.stop()}

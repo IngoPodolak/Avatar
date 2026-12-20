@@ -9,6 +9,11 @@ from homeassistant.components import conversation
 from homeassistant.components.assist_pipeline import async_get_pipeline
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.core import Context, HomeAssistant
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+)
 
 CONTROLS = (
     "light", "switch", "fan", "cover", "climate", "media_player", "input_boolean",
@@ -52,27 +57,76 @@ def sentences(text: str) -> list[str]:
     return out
 
 
-def find_devices(hass: HomeAssistant, ids: list[str], text: str) -> list[str]:
-    """Return controllable devices from results, else those named in the text."""
+# Words that tell which kind of device a conversation is about
+TOPICS = {
+    "light": r"licht|lampe|leucht|beleucht|\blights?\b|lamp",
+    "cover": r"roll(?:l)?[aä]den|rollo|jalousie|markise|\bcovers?\b|blind|shutter",
+    "climate": r"heizung|heizen|klimaanlage|thermostat|heating|air condition",
+    "media_player": r"musik|fernseh|lautsprecher|\btv\b|radio|music|speaker",
+    "vacuum": r"saug|vacuum",
+    "fan": r"ventilator|lüfter|\bfans?\b",
+    "switch": r"steckdose|schalter|\bplugs?\b|\bswitch",
+    "lock": r"schloss|verriegel|abgeschlossen|\block",
+}
+
+
+def find_devices(
+    hass: HomeAssistant, ids: list[str], text: str, question: str = ""
+) -> list[str]:
+    """Return controllable devices from results, else those the text is about."""
 
     def usable(entity_id: str) -> bool:
+        state = hass.states.get(entity_id)
         return (
             entity_id.split(".")[0] in CONTROLS
-            and hass.states.get(entity_id) is not None
+            and state is not None
+            and state.state not in ("unavailable", "unknown")
             and async_should_expose(hass, conversation.DOMAIN, entity_id)
         )
 
     if found := [i for i in dict.fromkeys(ids) if usable(i)]:
         return found[:MAX_DEVICES]
-    hits: list[tuple[int, str]] = []
     rest = text.lower()
+    about = f"{question} {text}".lower()
+    topics = [d for d, words in TOPICS.items() if re.search(words, about)]
+    areas = {a.name.lower(): a.id for a in ar.async_get(hass).async_list_areas()}
+    hits: list[tuple[int, int, str]] = []
+
+    def cut(name: str) -> int | None:
+        """Find a name once and take it out of the text."""
+        nonlocal rest
+        match = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", rest)
+        if not match:
+            return None
+        rest = rest[: match.start()] + " " * len(match[0]) + rest[match.end() :]
+        return match.start()
+
     states = [s for s in hass.states.async_all(CONTROLS) if len(s.name) > 3]
     for state in sorted(states, key=lambda s: -len(s.name)):
-        match = re.search(rf"(?<!\w){re.escape(state.name.lower())}(?!\w)", rest)
-        if match and usable(state.entity_id):
-            hits.append((match.start(), state.entity_id))
-            rest = rest[: match.start()] + " " * len(match[0]) + rest[match.end() :]
-    return [i for _, i in sorted(hits)][:MAX_DEVICES]
+        name = state.name.lower()
+        # A device that is only called like a room says nothing by itself
+        if name in areas or (topics and state.domain not in topics):
+            continue
+        if usable(state.entity_id) and (at := cut(name)) is not None:
+            hits.append((at, 0, state.entity_id))
+    if topics:
+        entities, devices = er.async_get(hass), dr.async_get(hass)
+        wants_on = "light" in topics and re.search(r"\b(an|brenn\w*|on|aktiv)\b", about)
+        for name in sorted(areas, key=len, reverse=True):
+            if len(name) < 3 or (at := cut(name)) is None:
+                continue
+            for entry in entities.entities.values():
+                device = devices.async_get(entry.device_id) if entry.device_id else None
+                area = entry.area_id or (device.area_id if device else None)
+                if area != areas[name] or entry.domain not in topics:
+                    continue
+                if entry.disabled_by or entry.hidden_by or not usable(entry.entity_id):
+                    continue
+                on = hass.states.get(entry.entity_id).state == "on"
+                if entry.domain == "light" and wants_on and not on:
+                    continue
+                hits.append((at, 1, entry.entity_id))
+    return list(dict.fromkeys(i for _, _, i in sorted(hits)))[:MAX_DEVICES]
 
 
 async def async_ask(
@@ -117,7 +171,7 @@ async def async_ask(
         "text": speech,
         "conversation_id": result.conversation_id,
         "continue": bool(result.continue_conversation),
-        "devices": find_devices(hass, ids, speech),
+        "devices": find_devices(hass, ids, speech, text),
         "pipeline": pipeline,
     }
 

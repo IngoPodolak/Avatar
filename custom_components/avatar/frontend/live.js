@@ -1,13 +1,13 @@
 // Gemini Live: Mikrofon und Antwort laufen gleichzeitig. Home Assistant vermittelt, der Schlüssel bleibt auf dem Server.
 const BASE=new URL('./',import.meta.url).href,Q=new URL(import.meta.url).search;
-const{Visemes}=await import(BASE+'visemes.js'+Q);
+const{openMic}=await import(BASE+'mic.js'+Q),{Visemes}=await import(BASE+'visemes.js'+Q);
 export class LiveTalk{
  // on: ready,user,begin,say,done,tool,devices,interrupted,level,error,end
  constructor(hass,o,on){this.h=hass;this.o=o;this.on=on;this.vis=new Visemes;this.src=new Set;this.next=0;this.d={p:[],w:[],m:[],d:1e9};this.out=[];this.n=0}
  get now(){return this.ac?this.ac.currentTime-(this.ac.outputLatency||0):0}
  get playing(){return this.ac&&this.next>this.ac.currentTime}
  async start(){const C=this.ac=new(window.AudioContext||window.webkitAudioContext)();this.gain=C.createGain();this.gain.gain.value=this.o.volume??1;this.gain.connect(C.destination);const run=C.state=='suspended'&&C.resume();
-  if(this.o.mic!==false){this.st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});await run;if(this.off)return this.stop();await C.audioWorklet.addModule(BASE+'mic-worklet.js'+Q);if(this.off)return this.stop();const n=this.node=new AudioWorkletNode(C,'avatar-mic'),z=C.createGain();z.gain.value=0;C.createMediaStreamSource(this.st).connect(n).connect(z).connect(C.destination);n.port.onmessage=e=>this.mic(e.data);this.pos=0;this.k=C.sampleRate/16000;this.pack=new Int16Array(1024)}
+  if(this.o.mic!==false){this.st=await openMic();await run;if(C.state!='running')await C.resume();if(this.off)return this.stop();await C.audioWorklet.addModule(BASE+'mic-worklet.js'+Q);if(this.off)return this.stop();const n=this.node=new AudioWorkletNode(C,'avatar-mic'),z=C.createGain();z.gain.value=0;C.createMediaStreamSource(this.st).connect(n).connect(z).connect(C.destination);n.port.onmessage=e=>this.mic(e.data);this.pos=0;this.k=C.sampleRate/16000;this.pack=new Int16Array(1024)}
   const u=await this.h.connection.subscribeMessage(m=>this.event(m),{type:'avatar/live',pipeline:this.o.pipeline||'',avatar:this.o.avatar||'',voice:this.o.voice||'',model:this.o.model||''});this.unsub=u;if(this.off)return this.stop();this.tick=setInterval(()=>this.check(),60)}
  // auf 16 kHz umrechnen und in Stücken von 64 ms schicken
  mic({a,l}){if(this.off)return;const mute=this.o.barge===false&&(this.playing||this.tail>performance.now());this.on.level?.(mute?0:l);if(this.handler==null||!this.ok)return;const k=this.k;let i=this.pos;for(;i+k<=a.length;i+=k){let s=0,c=0;for(let j=Math.floor(i);j<i+k&&j<a.length;j++){s+=a[j];c++}this.pack[this.n++]=mute?0:s/c;if(this.n==1024){this.send(this.pack);this.n=0}}this.pos=Math.max(0,i-a.length)}

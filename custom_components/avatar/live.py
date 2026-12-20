@@ -111,13 +111,20 @@ class LiveSession:
         self.inbox: asyncio.Queue[bytes | str] = asyncio.Queue(maxsize=400)
         self.handle: str | None = None
         self.spoken = ""
+        self.asked = ""
         self.targets: list[str] = []
         self.tools: set[asyncio.Task[None]] = set()
         self.api: llm.APIInstance | None = None
-        self.stats = {"first_audio": 0.0, "bytes": 0}
+        self.stats = {"first_audio": 0.0, "bytes": 0, "mic_bytes": 0, "mic_peak": 0, "heard": 0}
 
     def put(self, item: bytes | str) -> None:
         """Queue microphone audio or typed text; drop audio if the line is stuck."""
+        if isinstance(item, bytes) and len(item) > 1:
+            self.stats["mic_bytes"] += len(item)
+            samples = memoryview(item[: len(item) // 2 * 2]).cast("h")
+            self.stats["mic_peak"] = max(self.stats["mic_peak"], max(samples[::8]))
+        elif isinstance(item, str):
+            self.asked = item
         if self.inbox.full():
             if isinstance(item, bytes):
                 return
@@ -293,9 +300,11 @@ class LiveSession:
                 task.add_done_callback(self.tools.discard)
         if content := message.server_content:
             if content.interrupted:
-                self.spoken, self.targets = "", []
+                self.spoken, self.targets, self.asked = "", [], ""
                 self.send({"type": "interrupted"})
             if content.input_transcription and content.input_transcription.text:
+                self.asked += content.input_transcription.text
+                self.stats["heard"] += 1
                 self.send({"type": "user", "text": content.input_transcription.text})
             for part in (content.model_turn.parts or []) if content.model_turn else []:
                 if part.inline_data and part.inline_data.data:
@@ -307,9 +316,9 @@ class LiveSession:
                 self.spoken += content.output_transcription.text
                 self.send({"type": "say", "text": content.output_transcription.text})
             if content.turn_complete:
-                devices = find_devices(self.hass, self.targets, self.spoken)
+                devices = find_devices(self.hass, self.targets, self.spoken, self.asked)
                 self.send({"type": "turn", "devices": devices})
-                self.spoken, self.targets = "", []
+                self.spoken, self.targets, self.asked = "", [], ""
         if message.go_away:
             renew.set()
 
@@ -342,11 +351,23 @@ class _NotOpened(Exception):
     """The model refused the connection."""
 
 
-async def async_check(hass: HomeAssistant, session: LiveSession, text: str) -> dict[str, Any]:
-    """Say one sentence to Gemini Live and measure the answer."""
+async def async_check(
+    hass: HomeAssistant, session: LiveSession, text: str, audio: bytes | None = None
+) -> dict[str, Any]:
+    """Say one sentence to Gemini Live, typed or as sound, and measure the answer."""
     out: dict[str, Any] = {"ok": False, "text": "", "model": "", "devices": []}
     done = asyncio.Event()
     start = time.monotonic()
+
+    async def speak() -> None:
+        """Send the sound as fast as a microphone would, then silence."""
+        for start_at in range(0, len(audio), 2048):
+            session.put(audio[start_at : start_at + 2048])
+            await asyncio.sleep(0.064)
+        out["asked"] = time.monotonic()
+        while not done.is_set():
+            session.put(bytes(2048))
+            await asyncio.sleep(0.064)
 
     def listen(message: dict[str, Any]) -> None:
         kind = message["type"]
@@ -354,7 +375,12 @@ async def async_check(hass: HomeAssistant, session: LiveSession, text: str) -> d
             out["model"] = message["model"]
             out["connect_ms"] = round((time.monotonic() - start) * 1000)
             out["asked"] = time.monotonic()
-            session.put(text)
+            if audio:
+                hass.async_create_background_task(speak(), "avatar live check audio")
+            else:
+                session.put(text)
+        elif kind == "user":
+            out["heard"] = out.get("heard", "") + message["text"]
         elif kind == "say":
             out["text"] += message["text"]
         elif kind == "turn" and (session.stats["bytes"] or out["text"]):
