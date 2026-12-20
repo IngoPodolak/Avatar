@@ -8,7 +8,7 @@ Eine sprechende Figur für deine Dashboards: Sie begrüßt Gäste am Türbildsch
 
 ## Was dabei ist
 
-- **Avatare:** Albrecht (Butler mit roter Krawatte), Argus (Lichtpunkte), Helene (Hausdame) und Onyx (schwarzes Glas). Eigene Avatare stellst du aus Kopf, Körper, Stil, Farbe und Stimme zusammen.
+- **Avatare:** Albrecht (Butler mit roter Krawatte), Argus (Lichtpunkte), Helene (Hausdame) und Onyx (schwarzes Glas). Eigene Avatare stellst du aus Kopf, Körper, Stil, Farbe und Stimme zusammen. Bei Argus wählst du im Studio unter **Aussehen der Punkte**: Anzug mit klaren Kanten, blauer Anzug mit Krawatte, Scanlinien, Butlerweste oder ohne Kleidung.
 - **Situationen:** fünf Begrüßungen mit Geste, Erinnerung ans Klingeln, Paketbote, Tiefkühlware, Essen, Kumpel, Halloween, Weihnachten, Geburtstag, Grillparty, Rückfrage mit Tasten, Nachricht und mehr.
 - **Avatar Studio** in der Seitenleiste: Situationen und Avatare ohne YAML anlegen, ansehen und anhören.
 - **Eigene Requisiten** als 3D-Datei (`.glb`) hochladen.
