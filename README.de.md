@@ -66,7 +66,7 @@ suggestions:
 | `pipeline` | bevorzugter | Assistent, der antwortet |
 | `voice` | `avatar` | `avatar`, `assistant` (Stimme des Assistenten) oder `none` |
 | `talk` | `normal` | `normal` oder `live` (Gemini Live, siehe unten) |
-| `voice_view` | `avatar` | beim Sprechen: `avatar` = nur die Figur, `text` = mit Text und Reglern |
+| `voice_view` | `avatar` | `avatar` = nur die Figur, auch bei Meldungen; `text` = mit Text und Reglern. Ohne Ton erscheint immer Text |
 | `look` | `auto` | `auto`, `dark` oder `light` |
 | `show_suggestions` | `false` | Fragen zum Antippen einblenden (nicht bei `voice_view: avatar`) |
 | `suggestions` | mitgelieferte | eigene Fragen zum Antippen |
@@ -108,7 +108,7 @@ Windows warnt beim ersten Start vor einem unbekannten Herausgeber, weil die App 
 
 ### Auf dem Fernseher
 
-Der [HA Shield TV Launcher](https://github.com/IngoPodolak/HA-Shield-TV-Launcher) zeigt den Avatar über jeder App. Einschalten und Ansicht wählen: *Einstellungen → Avatar*.
+Der [HA Shield TV Launcher](https://github.com/IngoPodolak/HA-Shield-TV-Launcher) zeigt den Avatar über jeder App. Einschalten und Ansicht wählen: *Einstellungen → Avatar*. Dort wählst du auch die Gesprächsart (nacheinander oder Gemini Live) und legst das Gespräch auf die Mikrofontaste der Fernbedienung.
 
 ### Wo ist die Klingel?
 
