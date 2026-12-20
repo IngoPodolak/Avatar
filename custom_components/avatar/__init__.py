@@ -42,6 +42,10 @@ from .library import KINDS, Library, localize
 _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
+# The shipped German recordings use this Piper voice, slightly deeper
+RECORDED_VOICES = ("de_DE-thorsten-high", "de_DE-thorsten-medium")
+RECORDED_RATE = 0.955
+
 type AvatarConfigEntry = ConfigEntry[AvatarManager]
 
 SHOW_SCHEMA = vol.Schema(
@@ -153,8 +157,17 @@ class AvatarManager:
                 return {"clip": clip["id"]}
         if not scene["lines"]:
             return None
-        if engine in ("", "builtin"):
-            engine = self.library.settings.get("tts") or ""
+        rate = 1.0
+        if engine == "builtin" and (twin := self._recorded_voice(lang)):
+            engine, voice = twin["engine"], twin
+            rate = RECORDED_RATE
+        elif engine in ("", "builtin"):
+            settings = self.library.settings
+            engine = settings.get("tts") or ""
+            voice = {
+                "voice": settings.get("tts_voice", ""),
+                "language": settings.get("tts_language", ""),
+            }
         if engine == "none":
             return None
         resolved = tts.async_resolve_engine(self.hass, engine or None)
@@ -174,7 +187,26 @@ class AvatarManager:
         except HomeAssistantError as err:
             _LOGGER.warning("No speech for the avatar: %s", err)
             return None
-        return {"url": stream.url}
+        return {"url": stream.url, "rate": rate}
+
+    def _recorded_voice(self, lang: str) -> dict[str, str] | None:
+        """Find the voice of the shipped recordings in an installed engine."""
+        if lang != "de":
+            return None
+        for entity in self.hass.data[tts.DATA_COMPONENT].entities:
+            try:
+                voices = entity.async_get_supported_voices("de_DE") or []
+            except Exception:  # noqa: BLE001
+                continue
+            known = {v.voice_id for v in voices}
+            for voice in RECORDED_VOICES:
+                if voice in known:
+                    return {
+                        "engine": entity.entity_id,
+                        "language": "de_DE",
+                        "voice": voice,
+                    }
+        return None
 
     def _tts_language(self, engine: str) -> str | None:
         """Find the engine's language that matches the system language."""
@@ -224,9 +256,13 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Register the parts that live as long as Home Assistant runs."""
     assets = Path(hass.config.path(ASSET_DIR))
     await hass.async_add_executor_job(lambda: assets.mkdir(exist_ok=True))
+    version = str((await async_get_integration(hass, DOMAIN)).version)
+    # The version is part of the path so that browsers never mix old and new files
     await hass.http.async_register_static_paths(
         [
-            StaticPathConfig(URL_STATIC, str(Path(__file__).parent / "frontend"), True),
+            StaticPathConfig(
+                f"{URL_STATIC}/{version}", str(Path(__file__).parent / "frontend"), True
+            ),
             StaticPathConfig(URL_ASSETS, str(assets), False),
         ]
     )
@@ -255,7 +291,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AvatarConfigEntry) -> bo
     await manager.library.async_load()
     entry.runtime_data = manager
     await manager.async_update_service()
-    card = f"{URL_STATIC}/card.js?v={version}"
+    card = f"{URL_STATIC}/{version}/card.js"
     frontend.add_extra_js_url(hass, card)
     entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, card))
     await panel_custom.async_register_panel(
@@ -264,7 +300,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AvatarConfigEntry) -> bo
         webcomponent_name="avatar-studio",
         sidebar_title="Avatar Studio",
         sidebar_icon="mdi:account-tie-voice",
-        module_url=f"{URL_STATIC}/studio.js?v={version}",
+        module_url=f"{URL_STATIC}/{version}/studio.js",
         require_admin=True,
         config={"version": version},
     )
@@ -367,13 +403,15 @@ async def ws_delete(hass, connection, msg):
         vol.Required("type"): "avatar/settings",
         vol.Optional("avatar"): str,
         vol.Optional("tts"): str,
+        vol.Optional("tts_voice"): str,
+        vol.Optional("tts_language"): str,
     }
 )
 @websocket_api.async_response
 async def ws_settings(hass, connection, msg):
     """Change the standard avatar and voice."""
     await _manager(hass).library.async_set_settings(
-        {k: msg[k] for k in ("avatar", "tts") if k in msg}
+        {k: msg[k] for k in ("avatar", "tts", "tts_voice", "tts_language") if k in msg}
     )
     connection.send_result(msg["id"])
 

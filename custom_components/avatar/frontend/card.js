@@ -26,4 +26,4 @@ class AvatarCard extends HTMLElement{
  later(s){clearTimeout(this.tm);this.tm=setTimeout(()=>this.hide(),s*1000)}
  hide(q){clearTimeout(this.tm);if(!this.cur)return;this.cur=null;if(!q)this.ev('closed');if(this.ov){this.ov.style.opacity=0;setTimeout(()=>{if(!this.cur&&this.ov){this.ov.style.visibility='hidden';this.stage?.stop()}},420)}else this.stage?.stop()}
 }
-if(!customElements.get('avatar-card')){customElements.define('avatar-card',AvatarCard);(window.customCards??=[]).push({type:'avatar-card',name:'Avatar',description:'Sprechende Figur, die sich im Vollbild einblendet / Talking character that appears full screen',documentationURL:'https://github.com/IngoPodolak/Avatar'})}
+if(!customElements.get('avatar-display-card')){customElements.define('avatar-display-card',AvatarCard);(window.customCards??=[]).push({type:'avatar-display-card',name:'Avatar-Bildschirm / Avatar display',description:'Sprechende Figur, die sich im Vollbild einblendet / Talking character that appears full screen',documentationURL:'https://github.com/IngoPodolak/Avatar'})}

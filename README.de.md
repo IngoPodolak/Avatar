@@ -28,10 +28,10 @@ Bis Home Assistant 2026.10 geht es genauso über HACS → Benutzerdefinierte Rep
 
 ## Bildschirm einrichten
 
-Füge auf dem Dashboard des Türbildschirms die Karte **Avatar** hinzu und gib dem Bildschirm einen Namen, zum Beispiel `haustuer`. Die Karte ist im Betrieb unsichtbar und blendet den Avatar im Vollbild ein. Bei mehreren Ansichten kommt sie in jede Ansicht, die offen bleiben kann.
+Füge auf dem Dashboard des Türbildschirms die Karte **Avatar-Bildschirm** hinzu und gib dem Bildschirm einen Namen, zum Beispiel `haustuer`. Die Karte ist im Betrieb unsichtbar und blendet den Avatar im Vollbild ein. Bei mehreren Ansichten kommt sie in jede Ansicht, die offen bleiben kann.
 
 ```yaml
-type: custom:avatar-card
+type: custom:avatar-display-card
 display: haustuer
 ```
 
@@ -45,6 +45,10 @@ display: haustuer
 | `captions` | `true` | Untertitel |
 | `bell` | `false` | Klingeltaste auf dem Bildschirm |
 | `preload` | `true` | Programmteile vorab laden |
+
+### Testen
+
+Im Avatar Studio zeigt **Im Vollbild testen** die ausgewählte Situation sofort so, wie sie am Bildschirm erscheint, ganz ohne Karte. **Auf Bildschirm zeigen** schickt sie an alle Bildschirme, auf denen gerade ein Dashboard mit der Karte offen ist. Antippen schließt den Avatar.
 
 ### Ton
 

@@ -28,14 +28,16 @@ On Home Assistant 2026.10 and older, add it in HACS as a custom repository.
 
 ## Set up a screen
 
-Add the **Avatar** card to the dashboard of your screen and give the screen a name. The card is invisible in use and shows the avatar full screen.
+Add the **Avatar display** card to the dashboard of your screen and give the screen a name. The card is invisible in use and shows the avatar full screen.
 
 ```yaml
-type: custom:avatar-card
+type: custom:avatar-display-card
 display: front_door
 ```
 
 Options: `mode` (`overlay`/`inline`), `height`, `hold` (seconds after speaking), `volume` (%), `captions`, `bell` (on-screen bell button), `preload`.
+
+**Testing:** *Test full screen* in the Avatar Studio shows the selected scene right away, without a card.
 
 **Sound:** browsers block sound until the first touch. Start Chrome with `--kiosk --autoplay-policy=no-user-gesture-required`, or enable *Autoplay Audio* in Fully Kiosk Browser. Otherwise the avatar runs silently with captions.
 

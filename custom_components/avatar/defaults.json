@@ -718,12 +718,12 @@
    "lines": {
     "de": [
      {
-      "text": "Guten Tag.",
+      "text": "Schönen guten Tag.",
       "mood": "n",
       "pause": 250
      },
      {
-      "text": "Was darf ich melden?",
+      "text": "Wen oder was darf ich melden?",
       "mood": "r",
       "pause": 0
      }
@@ -766,7 +766,11 @@
      },
      "scene": "bell"
     }
-   ]
+   ],
+   "clip": {
+    "id": "ask",
+    "language": "de"
+   }
   },
   {
    "id": "info",
@@ -779,7 +783,7 @@
    "lines": {
     "de": [
      {
-      "text": "Ich hätte da eine Mitteilung.",
+      "text": "Ich hätte da eine Mitteilung für Sie.",
       "mood": "n",
       "pause": 0
      }
@@ -791,6 +795,10 @@
       "pause": 0
      }
     ]
+   },
+   "clip": {
+    "id": "info",
+    "language": "de"
    }
   },
   {
@@ -804,7 +812,7 @@
    "lines": {
     "de": [
      {
-      "text": "Kommen Sie gut heim.",
+      "text": "Kommen Sie gut nach Hause.",
       "mood": "f",
       "pause": 300
      },
@@ -826,6 +834,10 @@
       "pause": 0
      }
     ]
+   },
+   "clip": {
+    "id": "goodbye",
+    "language": "de"
    }
   }
  ]
