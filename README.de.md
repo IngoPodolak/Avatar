@@ -55,6 +55,7 @@ Stelle die Karte auf **Innenbildschirm mit Gespräch** (`mode: indoor`). Im Dash
 type: custom:avatar-display-card
 display: wohnzimmer
 mode: indoor
+show_suggestions: true
 suggestions:
   - Welche Lichter sind an?
 ```
@@ -67,7 +68,8 @@ suggestions:
 | `talk` | `normal` | `normal` oder `live` (Gemini Live, siehe unten) |
 | `voice_view` | `avatar` | beim Sprechen: `avatar` = nur die Figur, `text` = mit Text und Reglern |
 | `look` | `auto` | `auto`, `dark` oder `light` |
-| `suggestions` | – | Fragen zum Antippen in der Textansicht |
+| `show_suggestions` | `false` | Fragen zum Antippen einblenden (nicht bei `voice_view: avatar`) |
+| `suggestions` | mitgelieferte | eigene Fragen zum Antippen |
 | `follow_up` | `true` | nach einer Rückfrage weiter zuhören |
 | `blur` | `true` | Glas-Unschärfe; ausschalten macht schwache Geräte schneller |
 
