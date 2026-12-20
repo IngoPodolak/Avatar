@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import logging
 from pathlib import Path
 import random
@@ -29,6 +30,7 @@ from homeassistant.util.yaml import load_yaml_dict
 
 from .const import (
     ASSET_DIR,
+    BELL_SIDES,
     DOMAIN,
     EVENT,
     MAX_UPLOAD,
@@ -78,6 +80,17 @@ def _fill(text: str, values: dict[str, Any]) -> str:
     return re.sub(r"\s+([,.!?])", r"\1", re.sub(r" {2,}", " ", text)).strip()
 
 
+def _side_words(side: str) -> dict[str, str]:
+    """Return the words for the side of the bell as placeholders."""
+    words = BELL_SIDES[side]
+    return {
+        "seite": words["de"],
+        "Seite": words["de"].capitalize(),
+        "side": words["en"],
+        "Side": words["en"].capitalize(),
+    }
+
+
 class AvatarManager:
     """Connect actions, library, speech and displays."""
 
@@ -86,7 +99,7 @@ class AvatarManager:
         self.hass = hass
         self.version = version
         self.library = Library(hass)
-        self.displays: dict[int, tuple[str, Any]] = {}
+        self.displays: dict[Any, tuple[str, Any, str]] = {}
         self._last: dict[str, str] = {}
 
     @property
@@ -94,8 +107,19 @@ class AvatarManager:
         """Return the two letter system language."""
         return self.hass.config.language.split("-")[0]
 
-    def build(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Turn an action call into a complete description for the displays."""
+    def side(self, wanted: str = "") -> str:
+        """Return the side of the bell: the display's own or the general one."""
+        for side in (wanted, self.library.settings.get("bell")):
+            if side in BELL_SIDES:
+                return side
+        return "right"
+
+    def build(self, data: dict[str, Any], bell: str = "") -> dict[str, Any]:
+        """Turn an action call into a complete description for a display."""
+        return self.finish(self.prepare(data), bell)
+
+    def prepare(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Choose scene and avatar of an action call."""
         scenes, avatars = self.library.items("scenes"), self.library.items("avatars")
         wanted = data.get("scene") or ["info"]
         if unknown := [s for s in wanted if s not in scenes]:
@@ -127,34 +151,46 @@ class AvatarManager:
             lines = localize(lines, lang)
             if variants := scene.get("variants"):
                 lines = random.choice([lines, *variants])
-        values = data.get("variables") or {}
-        filled = [{**ln, "text": _fill(ln["text"], values)} for ln in lines]
-        scene["lines"] = [ln for ln in filled if ln["text"]]
+        scene["lines"] = lines
         scene["name"] = localize(scene["name"], lang)
         scene["buttons"] = [
             {**b, "label": localize(b["label"], lang)} for b in scene.get("buttons", [])
         ]
         scene.pop("variants", None)
-        avatar = avatars[avatar_id]
         return {
             "type": "show",
             "id": ulid.ulid_now(),
-            "avatar": avatar,
+            "avatar": avatars[avatar_id],
             "scene": scene,
             "props": list(self.library.items("props").values()),
-            "speech": self.speech(scene, avatar, lang),
+            "values": data.get("variables") or {},
         }
 
+    def finish(self, message: dict[str, Any], bell: str = "") -> dict[str, Any]:
+        """Fill in texts and speech for the side the bell is on."""
+        side, message = self.side(bell), dict(message)
+        values = {**_side_words(side), **message.pop("values")}
+        scene = {**message["scene"], "bell": side}
+        filled = [{**ln, "text": _fill(ln["text"], values)} for ln in scene["lines"]]
+        scene["lines"] = [ln for ln in filled if ln["text"]]
+        speech = self.speech(scene, message["avatar"], self.language, side)
+        return {**message, "scene": scene, "speech": speech}
+
     def speech(
-        self, scene: dict[str, Any], avatar: dict[str, Any], lang: str
+        self, scene: dict[str, Any], avatar: dict[str, Any], lang: str, side: str
     ) -> dict[str, Any] | None:
         """Provide audio: the shipped recording if it fits, otherwise TTS."""
         voice, clip = avatar.get("voice", {}), scene.get("clip")
         engine = voice.get("engine", "")
         if clip and engine == "builtin":
             default = self.library.defaults["scenes"].get(clip["id"])
-            if default and scene["lines"] == default["lines"].get(clip["language"]):
-                return {"clip": clip["id"]}
+            lines = (default or {}).get("lines", {}).get(clip["language"], [])
+            words = _side_words(side)
+            spoken = [{**ln, "text": _fill(ln["text"], words)} for ln in lines]
+            if spoken and scene["lines"] == spoken:
+                # Texts that name the side are recorded once per side
+                sided = spoken != lines and side != "right"
+                return {"clip": f"{clip['id']}_{side}" if sided else clip["id"]}
         if not scene["lines"]:
             return None
         rate = 1.0
@@ -227,14 +263,19 @@ class AvatarManager:
         )
 
     @callback
-    def send(self, message: dict[str, Any], displays: list[str] | None) -> int:
-        """Send a message to the matching displays."""
+    def send(
+        self, make: Callable[[str], dict[str, Any]], displays: list[str] | None
+    ) -> int:
+        """Send a message, made for the side of the bell, to the matching displays."""
         names = {slugify(d) for d in displays or []}
         count = 0
-        for name, forward in list(self.displays.values()):
+        made: dict[str, dict[str, Any]] = {}
+        for name, forward, bell in list(self.displays.values()):
             # The studio's own test view only reacts when it is named
             if slugify(name) in names or (not names and name != "studio_test"):
-                forward(message)
+                if (side := self.side(bell)) not in made:
+                    made[side] = make(side)
+                forward(made[side])
                 count += 1
         return count
 
@@ -273,12 +314,12 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
     async def show(call: ServiceCall) -> None:
         manager = _manager(hass)
-        message = manager.build(dict(call.data))
-        if not manager.send(message, call.data.get("display")):
+        message = manager.prepare(dict(call.data))
+        if not manager.send(lambda side: manager.finish(message, side), call.data.get("display")):
             _LOGGER.debug("No avatar display is connected")
 
     async def hide(call: ServiceCall) -> None:
-        _manager(hass).send({"type": "hide"}, call.data.get("display"))
+        _manager(hass).send(lambda _: {"type": "hide"}, call.data.get("display"))
 
     hass.services.async_register(DOMAIN, "show", show, SHOW_SCHEMA)
     hass.services.async_register(DOMAIN, "hide", hide, HIDE_SCHEMA)
@@ -324,7 +365,11 @@ def _manager(hass: HomeAssistant) -> AvatarManager:
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): "avatar/subscribe", vol.Optional("display", default=""): str}
+    {
+        vol.Required("type"): "avatar/subscribe",
+        vol.Optional("display", default=""): str,
+        vol.Optional("bell", default=""): vol.In(("", *BELL_SIDES)),
+    }
 )
 @callback
 def ws_subscribe(hass, connection, msg):
@@ -336,7 +381,7 @@ def ws_subscribe(hass, connection, msg):
     def forward(message: dict[str, Any]) -> None:
         connection.send_message(websocket_api.event_message(msg["id"], message))
 
-    manager.displays[key] = (msg["display"], forward)
+    manager.displays[key] = (msg["display"], forward, msg["bell"])
     connection.subscriptions[msg["id"]] = lambda: manager.displays.pop(key, None)
     connection.send_result(msg["id"], {"version": manager.version})
 
@@ -352,7 +397,7 @@ def ws_library(hass, connection, msg):
             **manager.library.as_dict(),
             "language": manager.language,
             "version": manager.version,
-            "displays": sorted({n or "" for n, _ in manager.displays.values()}),
+            "displays": sorted({n or "" for n, *_ in manager.displays.values()}),
         },
     )
 
@@ -406,13 +451,14 @@ async def ws_delete(hass, connection, msg):
         vol.Optional("tts"): str,
         vol.Optional("tts_voice"): str,
         vol.Optional("tts_language"): str,
+        vol.Optional("bell"): vol.In(BELL_SIDES),
     }
 )
 @websocket_api.async_response
 async def ws_settings(hass, connection, msg):
     """Change the standard avatar and voice."""
     await _manager(hass).library.async_set_settings(
-        {k: msg[k] for k in ("avatar", "tts", "tts_voice", "tts_language") if k in msg}
+        {k: msg[k] for k in ("avatar", "tts", "tts_voice", "tts_language", "bell") if k in msg}
     )
     connection.send_result(msg["id"])
 
@@ -424,6 +470,7 @@ async def ws_settings(hass, connection, msg):
         vol.Required("scene"): dict,
         vol.Required("avatar"): dict,
         vol.Optional("variables"): dict,
+        vol.Optional("bell", default=""): vol.In(("", *BELL_SIDES)),
     }
 )
 @callback
@@ -431,7 +478,8 @@ def ws_test(hass, connection, msg):
     """Prepare an unsaved scene for the studio preview."""
     manager = _manager(hass)
     scene, lang = dict(msg["scene"]), manager.language
-    values = msg.get("variables") or {}
+    side = manager.side(msg["bell"])
+    values = {**_side_words(side), **(msg.get("variables") or {})}
     lines = []
     for line in localize(scene.get("lines") or [], lang) or []:
         if text := _fill(line["text"], values):
@@ -439,7 +487,7 @@ def ws_test(hass, connection, msg):
     scene["lines"] = lines
     connection.send_result(
         msg["id"],
-        {"lines": lines, "speech": manager.speech(scene, msg["avatar"], lang)},
+        {"lines": lines, "speech": manager.speech(scene, msg["avatar"], lang, side)},
     )
 
 
@@ -479,6 +527,7 @@ def ws_event(hass, connection, msg):
         vol.Required("type"): "avatar/scene",
         vol.Required("scene"): str,
         vol.Optional("avatar", default=""): str,
+        vol.Optional("bell", default=""): vol.In(("", *BELL_SIDES)),
     }
 )
 @callback
@@ -488,7 +537,7 @@ def ws_scene(hass, connection, msg):
         data = {"scene": [msg["scene"]]}
         if msg["avatar"]:
             data["avatar"] = msg["avatar"]
-        connection.send_result(msg["id"], _manager(hass).build(data))
+        connection.send_result(msg["id"], _manager(hass).build(data, msg["bell"]))
     except ServiceValidationError as err:
         connection.send_error(msg["id"], "not_found", str(err))
 

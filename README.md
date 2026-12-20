@@ -35,7 +35,7 @@ type: custom:avatar-display-card
 display: front_door
 ```
 
-Options: `mode` (`overlay`/`inline`), `height`, `hold` (seconds after speaking), `volume` (%), `captions`, `bell` (on-screen bell button), `preload`.
+Options: `mode` (`overlay`/`inline`), `bell_side` (`left`/`right`/`up`/`down`, default: the setting in Avatar Studio; he points there and says so, `{side}` in own texts), `height`, `hold` (seconds after speaking), `volume` (%), `captions`, `bell` (on-screen bell button), `preload`.
 
 **Testing:** *Test full screen* in the Avatar Studio shows the selected scene right away, without a card.
 

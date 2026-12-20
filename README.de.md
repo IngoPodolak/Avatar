@@ -39,12 +39,17 @@ display: haustuer
 |---|---|---|
 | `display` | – | Name des Bildschirms |
 | `mode` | `overlay` | `overlay` = Vollbild, `inline` = in der Karte |
+| `bell_side` | wie im Studio | Wo die Klingel vom Besucher aus gesehen ist: `left`, `right`, `up`, `down` |
 | `height` | `480` | Höhe bei `inline` in Pixeln |
 | `hold` | `4` | Sekunden, die der Avatar nach dem Sprechen bleibt |
 | `volume` | `100` | Lautstärke in Prozent |
 | `captions` | `true` | Untertitel |
 | `bell` | `false` | Klingeltaste auf dem Bildschirm |
 | `preload` | `true` | Programmteile vorab laden |
+
+### Wo ist die Klingel?
+
+Im Avatar Studio stellst du unter **Einstellungen** ein, ob die Klingel links, rechts, über oder unter dem Bildschirm sitzt. Der Avatar zeigt und schaut dann dorthin und nennt die richtige Seite. Hängt ein einzelner Bildschirm anders, überschreibt die Option `bell_side` seiner Karte diese Einstellung. In eigenen Texten wird `{seite}` durch „rechts“, „links“, „oben“ oder „unten“ ersetzt.
 
 ### Testen
 

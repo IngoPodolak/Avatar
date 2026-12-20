@@ -11,6 +11,8 @@ const REST={w:[25,97,5],f:[.05,-1,.12],p:[-1,0,-.15],c:[.2,.25,.3,.35,.4],e:[.5,
 const mir=h=>({...h,w:[-h.w[0],h.w[1],h.w[2]],f:[-h.f[0],h.f[1],h.f[2]],p:[-h.p[0],h.p[1],h.p[2]],e:[-h.e[0],h.e[1],h.e[2]]});
 const H={
  point:{w:[-2.5,139,25],f:[-.95,.14,.20],p:[-.05,-.5,-.86],c:[.62,.04,1.3,1.4,1.45],e:[.85,-.5,.12]},
+ point_up:{w:[17,146,26],f:[-.04,.99,.10],p:[-.35,-.08,.93],c:[1.0,.03,1.45,1.5,1.5],e:[.75,-.9,-.1]},
+ point_down:{w:[6,138,27],f:[-.45,-.88,.12],p:[-.2,0,-.97],c:[.6,.04,1.3,1.4,1.45],e:[1,.15,-.2]},
  wave:{w:[24,150,20],f:[.12,.98,.15],p:[0,-.12,1],c:[.12,.06,.06,.08,.12],e:[.6,-.9,-.1]},
  invite:{w:[21,127,23],f:[.5,.12,.85],p:[-.35,.92,-.1],c:[.15,.1,.14,.2,.28],e:[.4,-1,-.2]},
  carry:{w:[15.4,125,21],f:[-.12,.28,1],p:[-1,.12,-.1],c:[.15,.18,.2,.22,.25],e:[.7,-.6,-.5]},
@@ -108,7 +110,11 @@ export class Butler{
  async part(reg,id){if(!id)return null;if(reg[id])return reg[id]((x,y)=>this.front(x,y));const a=this.user[id];if(!a)return null;try{return await(a.cache??=this.glb(a))}catch(e){console.warn('Avatar: Requisite',id,e);return null}}
  async dress(){const S=this.scn,n=this.dn=(this.dn||0)+1;if(!this.def)return;const hold=S.prop&&(HOLD[S.prop]||this.user[S.prop]?.hold||'grip'),ge=GESTURES[S.gesture]||{};
   // Bewegungsplan: Requisite belegt Hände, die Geste nutzt die freien
-  const P=this.plan={...ge,hold};if(hold=='both'){P.L=P.R=[[0,'carry']]}else if(hold=='tray'){P.L=[[0,'tray']];P.hand='L'}else if(hold=='grip'){P.R=[[0,'grip']];P.hand='R'}if(hold&&hold!='both'&&S.gesture&&S.gesture!='none'&&P.hand=='R')P.R=[[0,'grip']];
+  const P=this.plan={...ge,hold},side=this.side=['left','up','down'].includes(S.bell)?S.bell:'right',pts=(ge.R||[]).some(x=>x[1]=='point');
+  // Klingel links: die andere Hand zeigt. Oben und unten: eigene Handhaltung.
+  if(pts){const nm={up:'point_up',down:'point_down'}[side]||'point',k=ge.R.map(([a,n])=>[a,n=='point'?nm:n]);if(side=='left'){P.L=[...(ge.L||[[0,0]]),...k.filter(x=>x[1]==nm)];P.R=k.filter(x=>x[1]!=nm)}else P.R=k}
+  const H1=pts&&side=='left'?'R':'L',H2=pts&&side!='left'?'L':'R';
+ if(hold=='both'){P.L=P.R=[[0,'carry']]}else if(hold=='tray'){P[H1]=[[0,'tray']];P.hand=H1}else if(hold=='grip'){P[H2]=[[0,'grip']];P.hand=H2}
   const wear=[...(S.wear||[]),...(ge.wear||[])],[hat,prop,...w]=await Promise.all([this.part(HATS,S.hat),this.part(PROPS,S.prop),...wear.map(x=>x=='watch'?this.part(PROPS,x):this.part(WEAR,x))]);if(n!=this.dn)return;
   const wipe=g=>{g.traverse(o=>{if(o!=g&&!o.userData.keep){o.geometry?.dispose();o.material?.dispose()}});g.clear()};[this.body,this.headG,this.both,this.hG.L,this.hG.R,this.wr].forEach(wipe);
   if(hat){const g=new T.Group();let p=hat;if(this.user[S.hat]){p=hat.map(([q,c,o])=>[q.clone().translate(0,174,1.6),c,o])}g.add(this.build(p));g.matrixAutoUpdate=false;g.matrix.copy(S.hat=='shades'?this.fitF:this.fitH);this.headG.add(g)}
@@ -125,7 +131,7 @@ export class Butler{
  arm(S,t,dt,now){const r=this.rig[S],sg=r.sg,sc=this.plan||{};let nm=this.key_(sc[S],t);let h=nm?H[nm]:REST;let W=v3(h.w),off=new V;
   if(nm=='knock')for(const k of sc.knock){const x=(t-k+.11)/.2;if(x>0&&x<1)off.z+=Math.sin(x*3.14)*4.5}
   if(nm=='tie'&&sc.wig&&t>sc.wig[0]&&t<sc.wig[1]){off.x=Math.sin(t*13)*.7;off.y=Math.cos(t*7)*.5}
-  if(nm=='point')off.x=-Math.max(0,Math.sin(t*4.6))*1.3;
+  if(nm=='point')off.x=-Math.max(0,Math.sin(t*4.6))*1.3;else if(nm=='point_up'||nm=='point_down')off.y=Math.max(0,Math.sin(t*4.6))*(nm=='point_up'?1.6:-1.6);
   if(nm&&nm!='carry'){off.y+=Math.sin(now*1.3+sg)*.35;off.x+=Math.sin(now*.9+sg*2)*.25}
   if(nm=='wave'&&sc.wave&&t>sc.wave[0]&&t<sc.wave[1])off.x=Math.sin(t*9)*4;W.add(off);if(nm&&nm!='rest')W.add(this.off);const m=x=>sg>0?x:new V(-x.x,x.y,x.z);const f=m(v3(h.f)).normalize(),p=m(v3(h.p)).normalize();W=m(W);p.addScaledVector(f,-p.dot(f)).normalize();const pole=m(v3(h.e)).normalize();
   const bas=(a,b)=>{const c=new V().crossVectors(a,b).normalize();return new Q().setFromRotationMatrix(new T.Matrix4().makeBasis(a,b,c))};const b0=r.b0??=(()=>{const q=r.p0.clone().addScaledVector(r.f0,-r.p0.dot(r.f0)).normalize();r.pp=q;return bas(r.f0,q)})();const qT=bas(f,p).multiply(b0.clone().invert());
@@ -150,13 +156,13 @@ export class Butler{
   if(on(sc.lift)){tg.browL=tg.browR=.8;tg.frown=.4}
   if(now>this.nextB){this.bl=.001;this.nextB=now+2.2+Math.random()*3.8}let bk=0;if(this.bl){this.bl+=dt;const x=this.bl/.2;bk=x<.35?x/.35:Math.max(0,1-(x-.35)/.65);if(x>1)this.bl=0}
   if(now>this.nextG){this.nextG=now+.7+Math.random()*2.2;this.gzT=Math.random()<.65?[0,0]:[(Math.random()-.5)*.45,(Math.random()-.5)*.25]}
-  let gx=this.gzT[0],gy=this.gzT[1];const gl=on(sc.look),dn=on(sc.down);if(gl){gx=.95;gy=-.15}if(dn){gx=0;gy=-.95}
+  let gx=this.gzT[0],gy=this.gzT[1];const gl=on(sc.look),dn=on(sc.down);const[lx,ly]={left:[-1,0],up:[0,1],down:[0,-1]}[this.side]||[1,0];if(gl){gx=lx*.95;gy=ly?ly*.9:-.15}if(dn){gx=0;gy=-.95}
   const kz=1-Math.exp(-dt*26);this.gz[0]+=(gx-this.gz[0])*kz;this.gz[1]+=(gy-this.gz[1])*kz;const fast=1-Math.exp(-dt*34),slow=1-Math.exp(-dt*6.5);
   for(const n of this.names){const v=tg[n]||0,f=/^(PP|FF|TH|DD|KK|CH|SS|nn|RR|aa|E|I|O|U)$/.test(n);w[n]=(w[n]||0)+(v+(n=='smile'&&this.mood!='s'?this.def?.smile??.28:0)-(w[n]||0))*(f?fast:slow)}
   const W={...w};W.blink=Math.min(1,Math.max(w.blink||0,bk));W.lookL=Math.max(0,this.gz[0]);W.lookR=Math.max(0,-this.gz[0]);W.lookU=Math.max(0,this.gz[1]);W.lookD=Math.max(w.lookD||0,-this.gz[1]);W.browIn=(w.browIn||0)+en*.1;
   for(const o of this.fig.children)if(o.morphTargetInfluences)this.names.forEach((n,i)=>{o.morphTargetInfluences[i]=W[n]||0});
   const z=now,e=TILT[this.mood],sw=[Math.sin(z*.53)*.012+Math.sin(z*1.31)*.007,Math.sin(z*.37+1)*.03+Math.sin(z*.91)*.012,Math.sin(z*.29+2)*.012];const bw=on(sc.bow)?1:0;const kr=1-Math.exp(-dt*5);this.bowA+=(bw-this.bowA)*kr;this.lift+=((on(sc.lift)?1:0)-this.lift)*(1-Math.exp(-dt*9));
-  const aim=[e[0]+sw[0]+en*.035+(dn?.24:0)+bw*.3,e[1]+sw[1]+(gl?.3:0)+this.gz[0]*.06,e[2]+sw[2]-(gl?.04:0)+(on(sc.lift)?.09:0)];for(let i=0;i<3;i++)this.rot[i]+=(aim[i]-this.rot[i])*kr;
+  const aim=[e[0]+sw[0]+en*.035+(dn?.24:0)+(gl?-ly*(ly>0?.17:.22):0)+bw*.3,e[1]+sw[1]+(gl?lx*.3:0)+this.gz[0]*.06,e[2]+sw[2]-(gl?lx*.04:0)+(on(sc.lift)?.09:0)];for(let i=0;i<3;i++)this.rot[i]+=(aim[i]-this.rot[i])*kr;
   const R=new T.Euler(...this.rot,'YXZ'),m4=new T.Matrix4().makeRotationFromEuler(R);this.U.headRot.value.setFromMatrix4(m4);this.headG.matrixAutoUpdate=false;this.headG.matrix.makeTranslation(...this.U.piv.value).multiply(m4).multiply(new T.Matrix4().makeTranslation(...this.U.piv.value.clone().negate()));
   this.arm('L',T0,dt,now);this.arm('R',T0,dt,now);if(sc.hold=='both'){const a=this.rig.L.W.clone().add(this.rig.R.W).multiplyScalar(.5);this.both.position.set(a.x,a.y+(this.scn.prop=='pumpkin'?8:7.6),a.z+(this.scn.prop=='parcel'?8.5:9.5));this.both.rotation.set(.04,Math.sin(now*.7)*.03,0)}
   this.root.position.y=Math.sin(z*1.15)*.16;this.root.rotation.y=this.rot[1]*.12;this.root.rotation.x=this.bowA*.10;
