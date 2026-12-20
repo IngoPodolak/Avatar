@@ -50,7 +50,7 @@ async function indoor(){if(ind)return ind;const{Indoor,LAYOUTS}=await import(BAS
  ind=new Indoor(document.getElementById('a'),{display:cfg.display||'desktop',device:cfg.device||'desktop',config:options(),
   onEvent:(t,x)=>ev(t,{scene:x.scene||''}).catch(()=>{}),onButton:(b,s)=>ev('button',{scene:s?.id||'',button:b.id}).catch(()=>({})),
   follow:s=>link.call({type:'avatar/scene',scene:s,avatar:away||'',bell:cfg.bell||''}).then(show).catch(()=>ind.close()),
-  ...(host?.listen?{hear:()=>new Promise(r=>{heard=r;host.listen()}),unhear:()=>{heard=null;host.unlisten?.()}}:{})});
+  ...(host?.listen&&cfg.hear!==false?{hear:()=>new Promise(r=>{heard=r;host.listen()}),unhear:()=>{heard=null;host.unlisten?.()}}:{})});
  paint();if(conf)ind.config=conf;new MutationObserver(report).observe(ind.w,{attributes:true,attributeFilter:['class','data-l','data-st','style']});new ResizeObserver(report).observe(ind.pn);return ind}
 let heard;
 // Mikrofone für die Einstellungen der App; die Auswahl gilt nur für diese Seite
@@ -79,7 +79,7 @@ const key={// Fernbedienung
  list(){return[...ind.root.querySelectorAll('.pn>.ctl .m,.pn>.ctl .x .ib,.chip,.in button')].filter(e=>e.offsetParent&&getComputedStyle(e).visibility!='hidden')},
  press(k){const L=this.list(),a=ind.root.activeElement,i=L.indexOf(a);if(k=='back')return ind.close();if(k=='ok'){if(i>=0)return a.click();return L.length&&ind.ctx.kind=='talk'?ind.mic():ind.close()}if(!L.length)return;const d=k=='left'||k=='up'?-1:1;(L[i<0?0:(i+d+L.length)%L.length]).focus();ind.touch()}};
 async function command(c,x){if(c=='config'){cfg={...cfg,...json(x)};mics();if(ind){Object.assign(ind.cfg,options());ind.stage.o.volume=(cfg.volume??100)/100;paint();if(conf)face(conf)}return}
- if(c=='net')return link.now();if(c=='message')return take(json(x));if(c=='close')return ind?.close();if(c=='key')return ind?.open_&&key.press(x);if(c=='heard'){const f=heard;heard=null;return f?.(json(x))}
+ if(c=='ask'&&link.up)return(await indoor()).ask(x,false);if(c=='net')return link.now();if(c=='message')return take(json(x));if(c=='close')return ind?.close();if(c=='key')return ind?.open_&&key.press(x);if(c=='heard'){const f=heard;heard=null;return f?.(json(x))}
  if(!link.up){link.now();tell({refused:link.bad?'auth':'offline'});return}
  const i=await indoor();if(c=='toggle'&&i.open_)return i.close();if(c=='test')return link.call({type:'call_service',domain:'avatar',service:'show',service_data:{display:cfg.display,message:x||'Guten Tag. Ich bin jetzt auch hier für Sie da.',mood:'f',gesture:'invite'}});await host?.wake?.();if(conf)await link.watch(rooms(conf));c=='type'?i.type():i.start();report()}
 window.avatarCommand=(c,x)=>command(c,x).catch(e=>{console.error('Avatar',e);tell({error:String(e?.message||e)})});
