@@ -65,8 +65,9 @@ suggestions:
 | `pipeline` | bevorzugter | Assistent, der antwortet |
 | `voice` | `avatar` | `avatar`, `assistant` (Stimme des Assistenten) oder `none` |
 | `talk` | `normal` | `normal` oder `live` (Gemini Live, siehe unten) |
+| `voice_view` | `avatar` | beim Sprechen: `avatar` = nur die Figur, `text` = mit Text und Reglern |
 | `look` | `auto` | `auto`, `dark` oder `light` |
-| `suggestions` | – | Fragen zum Antippen |
+| `suggestions` | – | Fragen zum Antippen in der Textansicht |
 | `follow_up` | `true` | nach einer Rückfrage weiter zuhören |
 | `blur` | `true` | Glas-Unschärfe; ausschalten macht schwache Geräte schneller |
 
