@@ -68,7 +68,11 @@ function draw() {
       n.keyError ? el('p', { className: 'err' }, L('Schon von einem anderen Programm belegt: ', 'Already used by another program: ') + nice(n.keyError)) : null,
       S.linux ? el('p', { className: 'h' }, L('Unter Wayland lege die Taste in den Systemeinstellungen an, Befehl: avatar-desktop --talk', 'On Wayland, set the key in your system settings, command: avatar-desktop --talk')) : null,
       check('autostart', L('Mit dem PC starten', 'Start with the PC')),
-      el('p', { className: 'h' }, 'Version ' + S.version + (S.update ? L(' · Update bereit: ', ' · update ready: ') + S.update : ''))),
+      el('p', { className: 'h' }, 'Version ' + S.version)),
+    S.canUpdate && el('section', {}, el('h2', {}, 'Updates'),
+      check('auto_update', L('Updates automatisch installieren', 'Install updates automatically'), L('Beim Start und alle 6 Stunden prüfen, installieren wenn gerade nichts offen ist', 'Checked at start and every 6 hours, installed when nothing is open')),
+      el('div', { className: 'r' }, el('button', { className: S.update ? 'p' : '', disabled: ['check', 'load'].includes(n.upd), onclick: () => app.run('update') }, S.update ? L(`Update auf ${S.update} installieren`, `Install update ${S.update}`) : L('Nach Updates suchen', 'Check for updates'))),
+      el('p', { className: 'h' }, { check: L('Suche nach Updates …', 'Checking for updates …'), load: L(`Lade Update … ${n.pct || 0} %`, `Downloading update … ${n.pct || 0} %`), none: L(`Version ${S.version} ist die neueste.`, `Version ${S.version} is the latest.`), ready: L('Das Update ist geladen. Die App startet nach der Installation neu.', 'The update is ready. The app restarts after installing.'), error: L('Die Suche nach Updates hat nicht geklappt.', 'Checking for updates failed.') }[n.upd] || '')),
   );
   for (const x of [...$('#m').childNodes]) if (x.nodeType === 3) x.remove();
   if (active) { url.focus(); url.setSelectionRange(caret, caret); }

@@ -137,7 +137,9 @@ function menu() {
     { type: 'separator' },
     { label: status, enabled: now.link !== 'up' && now.link !== 'wait', click: () => settings() },
     { label: L('Einstellungen …', 'Settings …'), click: () => settings() },
-    ...(update ? [{ label: L(`Version ${update} installieren`, `Install version ${update}`), click: () => { app.quitting = true; require('electron-updater').autoUpdater.quitAndInstall(true, true); } }] : []),
+    ...(false ? [{ label: '', click: install }] : []),
+    ...(canUpdate() ? [{ label: update ? L(`Update auf ${update} installieren`, `Install update ${update}`) : L(`Nach Updates suchen (Version ${app.getVersion()})`, `Check for updates (version ${app.getVersion()})`), click: () => look(true) },
+      { label: L('Updates automatisch installieren', 'Install updates automatically'), type: 'checkbox', checked: !!c.auto_update, click: set({ auto_update: !c.auto_update }) }] : []),
     { label: L('Beenden', 'Quit'), click: () => { app.quitting = true; app.quit(); } },
   ]));
 }
@@ -150,7 +152,7 @@ function settings() {
   prefs.loadFile('settings.html');
   prefs.on('closed', () => { prefs = null; keys(); });
 }
-const snapshot = () => { const { login, ...c } = store.load(); return { config: c, signedIn: !!login, now, de, version: app.getVersion(), update, failed, linux: LINUX }; };
+const snapshot = () => { const { login, ...c } = store.load(); return { config: c, signedIn: !!login, now, de, version: app.getVersion(), update, failed, linux: LINUX, canUpdate: canUpdate() }; };
 const changed = () => prefs?.webContents.send('set:change', snapshot());
 const own = (e) => prefs && e.sender === prefs.webContents;
 function change(patch) {
@@ -165,7 +167,7 @@ function change(patch) {
 ipcMain.handle('set:get', (e) => (own(e) ? snapshot() : null));
 ipcMain.handle('set:save', (e, p) => { if (own(e)) change(p); });
 ipcMain.handle('set:keys', (e, on) => { if (own(e)) (on ? keys() : globalShortcut.unregisterAll()); });
-ipcMain.handle('set:run', (e, c) => { if (own(e) && ['toggle', 'type', 'test', 'close'].includes(c)) { if (c === 'test') send('test'); else run(c); } });
+ipcMain.handle('set:run', (e, c) => { if (own(e) && c === 'update') return look(true); if (own(e) && ['toggle', 'type', 'test', 'close'].includes(c)) { if (c === 'test') send('test'); else run(c); } });
 ipcMain.handle('set:logout', async (e) => { if (!own(e)) return; await auth.logout(); win?.webContents.loadURL('about:blank').catch(() => {}); link('auth'); changed(); });
 ipcMain.handle('set:login', async (e, url) => {
   if (!own(e) || busy) return;
@@ -203,15 +205,46 @@ function autostart() {
   fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=Avatar\nExec="${process.env.APPIMAGE || process.execPath}" --hidden\nIcon=avatar-desktop\nX-GNOME-Autostart-enabled=true\n`);
 }
 
+// ---- Updates wie bei RAIDPool: beim Start und alle 6 Stunden prüfen, auf Wunsch still installieren
+let upd = null, asked = false;
+const canUpdate = () => app.isPackaged && !TEST && !(LINUX && !process.env.APPIMAGE); // unter Linux erneuert sich nur das AppImage
+function install() {
+  if (!update || !upd) return;
+  app.quitting = true;
+  upd.quitAndInstall(true, true);
+}
+function tell(title, body, click) {
+  const { Notification } = require('electron');
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body, icon: icon('icon.png'), silent: true });
+  if (click) n.on('click', click);
+  n.show();
+}
 function updates() {
-  // Unter Linux kann sich nur das AppImage selbst erneuern
-  if (!app.isPackaged || TEST || (LINUX && !process.env.APPIMAGE)) return;
-  const { autoUpdater } = require('electron-updater');
-  autoUpdater.on('update-downloaded', (i) => { update = i.version; menu(); changed(); });
-  autoUpdater.on('error', () => {});
-  const look = () => autoUpdater.checkForUpdates().catch(() => {});
+  if (!canUpdate()) return;
+  upd = require('electron-updater').autoUpdater;
+  upd.autoInstallOnAppQuit = true;
+  upd.on('checking-for-update', () => { now.upd = 'check'; changed(); });
+  upd.on('update-not-available', () => {
+    now.upd = 'none'; changed();
+    if (asked) { asked = false; tell('Avatar ist aktuell', L(`Version ${app.getVersion()} ist die neueste.`, `Version ${app.getVersion()} is the latest.`)); }
+  });
+  upd.on('download-progress', (p) => { now.upd = 'load'; now.pct = Math.round(p.percent || 0); changed(); });
+  upd.on('update-downloaded', (i) => {
+    update = i.version; now.upd = 'ready'; asked = false; menu(); changed();
+    // still installieren, wenn gerade kein Gespräch läuft und die Einstellungen zu sind
+    if (store.load().auto_update && !now.open && !prefs) return install();
+    tell(L('Update verfügbar', 'Update available'), L(`Avatar ${i.version} ist da – hier klicken zum Installieren.`, `Avatar ${i.version} is ready – click to install.`), install);
+  });
+  upd.on('error', (e) => { now.upd = asked ? 'error' : ''; if (asked) tell(L('Update fehlgeschlagen', 'Update failed'), String(e?.message || e).slice(0, 160)); asked = false; changed(); });
   setTimeout(look, 20000);
-  setInterval(look, 12 * 3600 * 1000);
+  setInterval(look, 6 * 3600 * 1000);
+}
+function look(byHand) {
+  if (!upd) return;
+  if (update) return byHand && install();
+  asked = !!byHand;
+  upd.checkForUpdates().catch(() => {});
 }
 
 // Selbsttest beim Bauen: Meldung abwarten, Bild speichern, beenden
