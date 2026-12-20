@@ -47,6 +47,46 @@ display: haustuer
 | `bell` | `false` | Klingeltaste auf dem Bildschirm |
 | `preload` | `true` | Programmteile vorab laden |
 
+### Innenbildschirme: Gespräch und Meldungen
+
+Stelle die Karte auf **Innenbildschirm mit Gespräch** (`mode: indoor`). Im Dashboard erscheint eine Leiste mit dem Kopf des Avatars. Antippen und sprechen oder schreiben: Deine Frage geht an den Assistenten von Home Assistant, die Antwort spricht der Avatar lippensynchron. Geht es um Geräte, erscheinen passende Regler.
+
+```yaml
+type: custom:avatar-display-card
+display: wohnzimmer
+mode: indoor
+suggestions:
+  - Welche Lichter sind an?
+```
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `launcher` | `pill` | `pill` = Leiste, `round` = runder Kopf unten rechts, `none` = unsichtbar |
+| `pipeline` | bevorzugter | Assistent, der antwortet |
+| `voice` | `avatar` | `avatar`, `assistant` (Stimme des Assistenten) oder `none` |
+| `look` | `auto` | `auto`, `dark` oder `light` |
+| `suggestions` | – | Fragen zum Antippen |
+| `follow_up` | `true` | nach einer Rückfrage weiter zuhören |
+| `blur` | `true` | Glas-Unschärfe; ausschalten macht schwache Geräte schneller |
+
+Das Mikrofon geben Browser nur über eine sichere Adresse (https) frei. Schreiben klappt immer. Der Assistent darf nur Geräte steuern, die du unter **Einstellungen → Sprachassistenten → Freigeben** freigegeben hast.
+
+**Zehn Einblendungen, dynamisch gewählt.** Im Avatar Studio unter **Einblendung innen** entscheidet eine Liste von Regeln, welche erscheint. Bedingungen sind zum Beispiel Gespräch oder Meldung, Zahl der Fragen, Geräte, Tasten, Textlänge, Uhrzeit, Bildschirmgröße, Avatar oder der Zustand eines Geräts. Die erste passende Regel gewinnt; mehrere Einblendungen in einer Regel wechseln sich ab. Im Gespräch wird nach jeder Antwort neu entschieden. Eine Situation oder die Aktion `avatar.show` (`layout`) kann die Einblendung auch fest vorgeben.
+
+```yaml
+action: avatar.show
+data:
+  display: wohnzimmer
+  title: Geschirrspüler
+  icon: mdi:dishwasher
+  message: Die Teller sind sauber.
+  buttons:
+    - id: done
+      label: Erledigt
+```
+
+Ein Tippen auf eine Taste löst das Ereignis `avatar_event` mit `type: button` und der `id` aus.
+
 ### Wo ist die Klingel?
 
 Im Avatar Studio stellst du unter **Einstellungen** ein, ob die Klingel links, rechts, über oder unter dem Bildschirm sitzt. Der Avatar zeigt und schaut dann dorthin und nennt die richtige Seite. Hängt ein einzelner Bildschirm anders, überschreibt die Option `bell_side` seiner Karte diese Einstellung. In eigenen Texten wird `{seite}` durch „rechts“, „links“, „oben“ oder „unten“ ersetzt.

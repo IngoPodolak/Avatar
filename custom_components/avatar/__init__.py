@@ -33,13 +33,15 @@ from .const import (
     BELL_SIDES,
     DOMAIN,
     EVENT,
+    LAYOUTS,
     MAX_UPLOAD,
     MOODS,
     PANEL,
     URL_ASSETS,
     URL_STATIC,
 )
-from .library import KINDS, Library, localize
+from .converse import async_ask, persona, sentences
+from .library import BUTTON, KINDS, RULE, Library, localize
 
 _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -65,6 +67,11 @@ SHOW_SCHEMA = vol.Schema(
         vol.Optional("light"): cv.string,
         vol.Optional("background"): cv.string,
         vol.Optional("hold"): vol.All(vol.Coerce(float), vol.Range(0, 3600)),
+        vol.Optional("layout"): vol.In(("", *LAYOUTS)),
+        vol.Optional("title"): cv.string,
+        vol.Optional("icon"): cv.icon,
+        vol.Optional("entities"): cv.entity_ids,
+        vol.Optional("buttons"): [BUTTON],
         vol.Optional("next"): cv.string,
         vol.Optional("next_after"): vol.All(vol.Coerce(float), vol.Range(0, 3600)),
     }
@@ -140,6 +147,7 @@ class AvatarManager:
             )
         for key in (
             "gesture", "hat", "wear", "prop", "light", "background", "hold", "next", "next_after",
+            "layout", "title", "icon", "entities", "buttons",
         ):
             if key in data:
                 scene[key] = data[key]
@@ -263,6 +271,50 @@ class AvatarManager:
         )
 
     @callback
+    def config(self) -> dict[str, Any]:
+        """Return what indoor screens need before the first message."""
+        avatars = self.library.items("avatars")
+        wanted = self.library.settings.get("avatar", "albrecht")
+        return {
+            "type": "config",
+            "version": self.version,
+            "rules": [
+                {**rule, "name": localize(rule["name"], self.language)}
+                for rule in self.library.rules
+            ],
+            "avatar": avatars.get(wanted) or next(iter(avatars.values())),
+            "avatars": list(avatars.values()),
+        }
+
+    @callback
+    def refresh(self) -> None:
+        """Tell all screens about changed rules or avatars."""
+        config = self.config()
+        for _, forward, _ in list(self.displays.values()):
+            forward(config)
+
+    def answer(
+        self, avatar: dict[str, Any], text: str, voice: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        """Turn an answer of the agent into a message for the stage."""
+        lines = [{"text": t, "mood": "n", "pause": 250} for t in sentences(text)]
+        for line in lines:
+            if line["text"].endswith("?"):
+                line["mood"] = "r"
+        if len(lines) > 1 and lines[-1]["mood"] == "n":
+            lines[-1]["mood"] = "f"
+        scene = {"id": "answer", "name": "", "lines": lines, "buttons": []}
+        speaker = {**avatar, "voice": voice} if voice else avatar
+        return {
+            "type": "show",
+            "id": ulid.ulid_now(),
+            "avatar": avatar,
+            "scene": scene,
+            "props": [],
+            "speech": self.speech(scene, speaker, self.language, self.side()),
+        }
+
+    @callback
     def send(
         self, make: Callable[[str], dict[str, Any]], displays: list[str] | None
     ) -> int:
@@ -309,7 +361,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         ]
     )
     hass.http.register_view(AvatarUploadView())
-    for command in (ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene):
+    for command in (ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene):
         websocket_api.async_register_command(hass, command)
 
     async def show(call: ServiceCall) -> None:
@@ -384,6 +436,52 @@ def ws_subscribe(hass, connection, msg):
     manager.displays[key] = (msg["display"], forward, msg["bell"])
     connection.subscriptions[msg["id"]] = lambda: manager.displays.pop(key, None)
     connection.send_result(msg["id"], {"version": manager.version})
+    forward(manager.config())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/ask",
+        vol.Required("text"): vol.All(str, vol.Length(min=1, max=4000)),
+        vol.Optional("conversation_id"): vol.Any(str, None),
+        vol.Optional("pipeline", default=""): str,
+        vol.Optional("avatar", default=""): str,
+        vol.Optional("voice", default="avatar"): vol.In(("avatar", "assistant", "none")),
+    }
+)
+@websocket_api.async_response
+async def ws_ask(hass, connection, msg):
+    """Pass a question to the Assist agent and return a spoken answer."""
+    manager = _manager(hass)
+    avatars = manager.library.items("avatars")
+    avatar = avatars.get(msg["avatar"]) or manager.config()["avatar"]
+    prompt = manager.library.settings.get("persona", persona(manager.language))
+    name = localize(avatar["name"], manager.language)
+    try:
+        answer = await async_ask(
+            hass,
+            msg["text"],
+            msg.get("conversation_id"),
+            connection.context(msg),
+            msg["pipeline"],
+            prompt.replace("{name}", name),
+        )
+    except (HomeAssistantError, ValueError, KeyError) as err:
+        _LOGGER.warning("The assistant did not answer: %s", err)
+        connection.send_error(msg["id"], "no_answer", str(err))
+        return
+    pipeline, voice = answer.pop("pipeline"), None
+    if msg["voice"] == "none":
+        voice = {"engine": "none"}
+    elif msg["voice"] == "assistant":
+        voice = {
+            "engine": pipeline.tts_engine or "none",
+            "language": pipeline.tts_language or "",
+            "voice": pipeline.tts_voice or "",
+        }
+    connection.send_result(
+        msg["id"], {**answer, "message": manager.answer(avatar, answer["text"], voice)}
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): "avatar/library"})
@@ -396,6 +494,7 @@ def ws_library(hass, connection, msg):
         {
             **manager.library.as_dict(),
             "language": manager.language,
+            "persona": persona(manager.language),
             "version": manager.version,
             "displays": sorted({n or "" for n, *_ in manager.displays.values()}),
         },
@@ -420,6 +519,7 @@ async def ws_save(hass, connection, msg):
         connection.send_error(msg["id"], "invalid_format", str(err))
         return
     await manager.async_update_service()
+    manager.refresh()
     connection.send_result(msg["id"], item)
 
 
@@ -440,6 +540,7 @@ async def ws_delete(hass, connection, msg):
         file = Path(hass.config.path(ASSET_DIR)) / Path(item["url"]).name
         await hass.async_add_executor_job(lambda: file.unlink(missing_ok=True))
     await manager.async_update_service()
+    manager.refresh()
     connection.send_result(msg["id"])
 
 
@@ -452,14 +553,17 @@ async def ws_delete(hass, connection, msg):
         vol.Optional("tts_voice"): str,
         vol.Optional("tts_language"): str,
         vol.Optional("bell"): vol.In(BELL_SIDES),
+        vol.Optional("persona"): vol.Any(None, vol.All(str, vol.Length(max=4000))),
+        vol.Optional("rules"): vol.Any(None, [RULE]),
     }
 )
 @websocket_api.async_response
 async def ws_settings(hass, connection, msg):
     """Change the standard avatar and voice."""
-    await _manager(hass).library.async_set_settings(
-        {k: msg[k] for k in ("avatar", "tts", "tts_voice", "tts_language", "bell") if k in msg}
-    )
+    manager = _manager(hass)
+    keys = ("avatar", "tts", "tts_voice", "tts_language", "bell", "persona", "rules")
+    await manager.library.async_set_settings({k: msg[k] for k in keys if k in msg})
+    manager.refresh()
     connection.send_result(msg["id"])
 
 

@@ -122,11 +122,13 @@ export class Butler{
   w.forEach((x,i)=>{if(x)(wear[i]=='watch'?this.wr:this.body).add(this.build(x))});if(prop)(hold=='both'?this.both:this.hG[P.hand]).add(this.build(prop));this.setLight(S.light||'')}
  setLight(n){const L=this.def?.light||{},K=this.key,R=this.rim,Z=this.rim2;K.color.set(L.key||'#ffeedd');this.kI=(L.power||4.1)*.62*({marble:.75,onyx:.6,bronze:1.5}[this.st]||1);K.position.set(-120,240,150);R.color.set(L.rim||'#9fc4e8');const ri=this.st=='onyx'?12:6;R.intensity=ri*.5;R.position.set(150,190,-110);Z.color.set(L.rim||'#9fc4e8');Z.intensity=ri*.22;Z.position.set(-150,170,-130);this.eI=.75;
   if(n=='spooky'){K.position.set(-25,70,135);K.color.set('#ffc48a');this.kI*=.8;this.eI=.22;R.color.set('#9a7be0');Z.color.set('#9a7be0')}if(n=='warm')K.color.set('#ffd3a0');if(n=='cold'){K.color.set('#dcecff');R.color.set('#bfe0ff')}if(n=='alarm'){R.color.set('#ff3a2a');Z.color.set('#ff3a2a');R.intensity*=1.8}}
- size(w,h,d=Math.min(devicePixelRatio||1,2)){this.r.setPixelRatio(d);this.r.setSize(w,h,false);this.asp=w/h;this.cam.aspect=w/h;this.hp=h*d;this.U.psz.value=h*d/(2*Math.tan(19*Math.PI/360));this.cam.updateProjectionMatrix()}
+ size(w,h,d=Math.min(devicePixelRatio||1,2)){this.cam.zoom=this.vz||1;this.r.setPixelRatio(d);this.r.setSize(w,h,false);this.asp=w/h;this.cam.aspect=w/h;this.hp=h*d;this.U.psz.value=h*d/(2*Math.tan(19*Math.PI/360))*(this.vz||1);this.cam.updateProjectionMatrix()}
  // Szene wechseln: Argus zerfällt in Lichtpunkte und setzt sich neu zusammen, Albrecht geht kurz ins Dunkel
- async show(sc,instant){const n=this.sid=(this.sid||0)+1;this.spk=null;this.mood='n';if(!instant){this.out=1;await new Promise(r=>setTimeout(r,this.st=='points'?480:280));if(n!=this.sid)return false}this.scn=sc||{};this.sct=0;await this.dress();if(n!=this.sid)return false;for(const S of['L','R'])this.rig[S].cur=null;this.out=0;return true}
+ async show(sc,instant,keep){const n=this.sid=(this.sid||0)+1;this.spk=null;this.mood='n';if(!instant){this.out=1;await new Promise(r=>setTimeout(r,this.st=='points'?480:280));if(n!=this.sid)return false}this.scn=sc||{};this.sct=0;await this.dress();if(n!=this.sid)return false;if(!keep)for(const S of['L','R'])this.rig[S].cur=null;this.out=0;return true}
  speak(d,clock){this.spk={d,clock}}
- stop(){this.spk=null;this.mood='n';this.done=1}
+ // Bildausschnitt: z Vergrößerung, y Höhe in cm
+ view(z=1,y=0){this.vz=z;this.vy=y}
+ stop(){this.spk=null;this.mood=this.rest||'n';this.done=1}
  key_(tr,t){let h=0;for(const[a,n]of tr||[[0,0]])if(t>=a)h=n;return h}
  arm(S,t,dt,now){const r=this.rig[S],sg=r.sg,sc=this.plan||{};let nm=this.key_(sc[S],t);let h=nm?H[nm]:REST;let W=v3(h.w),off=new V;
   if(nm=='knock')for(const k of sc.knock){const x=(t-k+.11)/.2;if(x>0&&x<1)off.z+=Math.sin(x*3.14)*4.5}
@@ -155,7 +157,7 @@ export class Butler{
   if(on(sc.yawn)){const y=Math.sin((T0-sc.yawn[0])/(sc.yawn[1]-sc.yawn[0])*Math.PI);tg.jaw=y*.75;tg.blink=Math.max(tg.blink||0,y*.9);tg.browIn=y*.8}
   if(on(sc.lift)){tg.browL=tg.browR=.8;tg.frown=.4}
   if(now>this.nextB){this.bl=.001;this.nextB=now+2.2+Math.random()*3.8}let bk=0;if(this.bl){this.bl+=dt;const x=this.bl/.2;bk=x<.35?x/.35:Math.max(0,1-(x-.35)/.65);if(x>1)this.bl=0}
-  if(now>this.nextG){this.nextG=now+.7+Math.random()*2.2;this.gzT=Math.random()<.65?[0,0]:[(Math.random()-.5)*.45,(Math.random()-.5)*.25]}
+  if(this.gaze)this.gzT=this.gaze;else if(now>this.nextG){this.nextG=now+.7+Math.random()*2.2;this.gzT=Math.random()<.65?[0,0]:[(Math.random()-.5)*.45,(Math.random()-.5)*.25]}
   let gx=this.gzT[0],gy=this.gzT[1];const gl=on(sc.look),dn=on(sc.down);const[lx,ly]={left:[-1,0],up:[0,1],down:[0,-1]}[this.side]||[1,0];if(gl){gx=lx*.95;gy=ly?ly*.9:-.15}if(dn){gx=0;gy=-.95}
   const kz=1-Math.exp(-dt*26);this.gz[0]+=(gx-this.gz[0])*kz;this.gz[1]+=(gy-this.gz[1])*kz;const fast=1-Math.exp(-dt*34),slow=1-Math.exp(-dt*6.5);
   for(const n of this.names){const v=tg[n]||0,f=/^(PP|FF|TH|DD|KK|CH|SS|nn|RR|aa|E|I|O|U)$/.test(n);w[n]=(w[n]||0)+(v+(n=='smile'&&this.mood!='s'?this.def?.smile??.28:0)-(w[n]||0))*(f?fast:slow)}
@@ -168,5 +170,5 @@ export class Butler{
   this.root.position.y=Math.sin(z*1.15)*.16;this.root.rotation.y=this.rot[1]*.12;this.root.rotation.x=this.bowA*.10;
   const o=this.out?1:0;if(this.st=='points'){this.U.scat.value+=(o-this.U.scat.value)*(1-Math.exp(-dt*(o?7:3.6)));this.dim=1}else{this.U.scat.value=0;this.dim+=((o?0:1)-this.dim)*(1-Math.exp(-dt*(o?14:5)))}
   this.key.intensity=this.kI*this.dim;this.scene.environmentIntensity=this.eI*(.06+.94*this.dim);this.U.tm.value=now;
-  const hy=this.off.y;const a=this.asp,dist=(a<.8?246*(.8/a)**.75:246);this.cam.position.set(0,157+hy,dist);this.cam.lookAt(0,152.6+hy,0);this.r.render(this.scene,this.cam)}
+  const hy=this.off.y+(this.vy||0);const a=this.asp,dist=(a<.8?246*(.8/a)**.75:246);this.cam.position.set(0,157+hy,dist);this.cam.lookAt(0,152.6+hy,0);this.r.render(this.scene,this.cam)}
 }

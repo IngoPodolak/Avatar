@@ -37,6 +37,10 @@ display: front_door
 
 Options: `mode` (`overlay`/`inline`), `bell_side` (`left`/`right`/`up`/`down`, default: the setting in Avatar Studio; he points there and says so, `{side}` in own texts), `height`, `hold` (seconds after speaking), `volume` (%), `captions`, `bell` (on-screen bell button), `preload`.
 
+### Indoor screens
+
+`mode: indoor` adds a bar with the avatar's head to the dashboard. Tap and talk or type: the question goes to a Home Assistant Assist pipeline, and the avatar speaks the answer with matching controls for the devices involved. Ten ways to appear are chosen by rules in Avatar Studio (**Indoor display**): conversation or message, number of questions, devices, buttons, text length, time, screen size, avatar or the state of an entity. Options: `launcher` (`pill`/`round`/`none`), `pipeline`, `voice` (`avatar`/`assistant`/`none`), `look` (`auto`/`dark`/`light`), `suggestions`, `follow_up`, `blur`. `avatar.show` also takes `layout`, `title`, `icon`, `entities` and `buttons`. The microphone needs https.
+
 **Testing:** *Test full screen* in the Avatar Studio shows the selected scene right away, without a card.
 
 **Sound:** browsers block sound until the first touch. Start Chrome with `--kiosk --autoplay-policy=no-user-gesture-required`, or enable *Autoplay Audio* in Fully Kiosk Browser. Otherwise the avatar runs silently with captions.

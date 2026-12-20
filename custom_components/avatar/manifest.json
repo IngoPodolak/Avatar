@@ -1,7 +1,7 @@
 {
   "domain": "avatar",
   "name": "Avatar",
-  "after_dependencies": ["tts"],
+  "after_dependencies": ["assist_pipeline", "conversation", "tts"],
   "codeowners": ["@IngoPodolak"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
@@ -10,5 +10,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/IngoPodolak/Avatar/issues",
   "single_config_entry": true,
-  "version": "0.1.3"
+  "version": "0.2.0"
 }

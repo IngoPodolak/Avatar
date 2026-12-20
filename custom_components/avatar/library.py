@@ -15,7 +15,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 from homeassistant.util import slugify
 
-from .const import DOMAIN, MOODS, STORAGE_VERSION
+from .const import DOMAIN, LAYOUTS, MOODS, STORAGE_VERSION
 
 KINDS = ("avatars", "scenes", "props")
 ID = vol.All(cv.string, vol.Match(r"^[a-z0-9_]{1,64}$"))
@@ -56,6 +56,7 @@ SCHEMAS = {
             vol.Optional("next_after", default=8): vol.All(
                 vol.Coerce(float), vol.Range(0, 3600)
             ),
+            vol.Optional("layout", default=""): vol.In(("", *LAYOUTS)),
             vol.Optional("clip"): {
                 vol.Required("id"): ID,
                 vol.Required("language"): cv.string,
@@ -99,6 +100,68 @@ SCHEMAS = {
         }
     ),
 }
+
+
+TIME = vol.Any("", vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"))
+COUNT = vol.All(vol.Coerce(int), vol.Range(0, 2000))
+# A rule picks how the avatar appears on indoor screens; the first match wins
+RULE = vol.Schema(
+    {
+        vol.Required("id"): ID,
+        vol.Optional("name", default=""): NAME,
+        vol.Optional("enabled", default=True): bool,
+        vol.Required("layouts"): vol.All([vol.In(LAYOUTS)], vol.Length(min=1)),
+        vol.Optional("when", default=dict): {
+            vol.Optional("kind"): vol.In(("", "talk", "message")),
+            vol.Optional("turns"): COUNT,
+            vol.Optional("devices"): vol.In(("", "yes", "no")),
+            vol.Optional("buttons"): vol.In(("", "yes", "no")),
+            vol.Optional("typed"): vol.In(("", "yes", "no")),
+            vol.Optional("text_min"): COUNT,
+            vol.Optional("text_max"): COUNT,
+            vol.Optional("screens"): [vol.In(("phone", "tablet", "large"))],
+            vol.Optional("after"): TIME,
+            vol.Optional("before"): TIME,
+            vol.Optional("groups"): [cv.string],
+            vol.Optional("scenes"): [ID],
+            vol.Optional("avatars"): [ID],
+            vol.Optional("displays"): [cv.string],
+            vol.Optional("entity"): vol.Any("", cv.entity_id),
+            vol.Optional("state"): cv.string,
+        },
+    }
+)
+
+
+def _rule(key: str, de: str, en: str, layouts: list[str], **when: Any) -> dict[str, Any]:
+    return RULE(
+        {"id": key, "name": {"de": de, "en": en}, "layouts": layouts, "when": when}
+    )
+
+
+RULES = [
+    _rule("long_large", "Längeres Gespräch, großer Bildschirm",
+          "Longer conversation, large screen", ["sidebar"],
+          kind="talk", turns=2, screens=["large"]),
+    _rule("long", "Längeres Gespräch", "Longer conversation", ["popup"],
+          kind="talk", turns=2),
+    _rule("typed", "Es wird getippt", "Someone is typing", ["popup"],
+          kind="talk", typed="yes"),
+    _rule("devices", "Antwort mit Geräten", "Answer with devices", ["controls"],
+          devices="yes"),
+    _rule("party", "Anlässe und Feste", "Occasions", ["full"],
+          kind="message", groups=["party"]),
+    _rule("question", "Meldung mit Tasten", "Message with buttons", ["corner"],
+          kind="message", buttons="yes"),
+    _rule("night", "Abends und nachts", "Evening and night", ["ring"],
+          kind="talk", after="21:00", before="06:00"),
+    _rule("short", "Kurze Meldung", "Short message", ["island"],
+          kind="message", text_max=70),
+    _rule("message", "Längere Meldung", "Longer message", ["notice"], kind="message"),
+    _rule("talk_phone", "Gespräch am Handy", "Conversation on a phone", ["bubble"],
+          kind="talk", screens=["phone"]),
+    _rule("talk", "Kurzes Gespräch", "Short conversation", ["capsule"], kind="talk"),
+]
 
 
 def localize(value: Any, language: str) -> Any:
@@ -151,7 +214,13 @@ class Library:
                 for key, item in self.items(kind).items()
             ]
             for kind in KINDS
-        } | {"settings": self.settings}
+        } | {"settings": self.settings | {"rules": self.rules}}
+
+    @property
+    def rules(self) -> list[dict[str, Any]]:
+        """Return the user's rules or the shipped ones."""
+        rules = self.settings.get("rules")
+        return deepcopy(RULES) if rules is None else rules
 
     async def async_set(self, kind: str, item: dict[str, Any]) -> dict[str, Any]:
         """Create or change an item."""
@@ -176,5 +245,7 @@ class Library:
 
     async def async_set_settings(self, settings: dict[str, Any]) -> None:
         """Change general settings."""
-        self.settings = {**self.settings, **settings}
+        self.settings = {
+            k: v for k, v in {**self.settings, **settings}.items() if v is not None
+        }
         await self._async_save()

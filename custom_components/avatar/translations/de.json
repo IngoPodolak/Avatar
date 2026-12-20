@@ -31,6 +31,20 @@
         "g": "Streng",
         "u": "Überrascht"
       }
+    },
+    "layout": {
+      "options": {
+        "bubble": "Große Blase",
+        "popup": "Popup mit Chat",
+        "capsule": "Kapsel unten",
+        "island": "Kapsel oben",
+        "corner": "In der Ecke",
+        "sidebar": "Seitenleiste",
+        "controls": "Antwort mit Reglern",
+        "full": "Vollbild-Gespräch",
+        "ring": "Lichtring",
+        "notice": "Meldung von unten"
+      }
     }
   },
   "services": {
@@ -89,6 +103,26 @@
         "next_after": {
           "name": "Danach nach",
           "description": "Wartezeit bis zur Folgesituation."
+        },
+        "layout": {
+          "name": "Einblendung",
+          "description": "Leer lassen: Die Regeln im Avatar Studio entscheiden."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Überschrift der Meldung."
+        },
+        "icon": {
+          "name": "Symbol",
+          "description": "Symbol neben dem Titel."
+        },
+        "entities": {
+          "name": "Geräte",
+          "description": "Diese Geräte erscheinen als Regler."
+        },
+        "buttons": {
+          "name": "Tasten",
+          "description": "Liste mit id und label. Ein Tippen löst das Ereignis avatar_event aus."
         }
       },
       "sections": {
@@ -97,6 +131,9 @@
         },
         "sequence": {
           "name": "Ablauf"
+        },
+        "indoor": {
+          "name": "Innenbildschirm"
         }
       }
     },

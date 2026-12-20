@@ -15,4 +15,8 @@ BELL_SIDES = {
     "up": {"de": "oben", "en": "above"},
     "down": {"de": "unten", "en": "below"},
 }
+LAYOUTS = (
+    "bubble", "popup", "capsule", "island", "corner",
+    "sidebar", "controls", "full", "ring", "notice",
+)
 MOODS = ("n", "r", "s", "g", "f", "u")

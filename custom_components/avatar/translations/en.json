@@ -31,6 +31,20 @@
         "g": "Stern",
         "u": "Surprised"
       }
+    },
+    "layout": {
+      "options": {
+        "bubble": "Big bubble",
+        "popup": "Popup with chat",
+        "capsule": "Capsule at the bottom",
+        "island": "Capsule at the top",
+        "corner": "In the corner",
+        "sidebar": "Sidebar",
+        "controls": "Answer with controls",
+        "full": "Full screen",
+        "ring": "Ring of light",
+        "notice": "Notice from below"
+      }
     }
   },
   "services": {
@@ -89,6 +103,26 @@
         "next_after": {
           "name": "Next after",
           "description": "Waiting time before the next scene."
+        },
+        "layout": {
+          "name": "Appearance",
+          "description": "Leave empty: the rules in Avatar Studio decide."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Heading of the message."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "Icon next to the title."
+        },
+        "entities": {
+          "name": "Devices",
+          "description": "These devices appear as controls."
+        },
+        "buttons": {
+          "name": "Buttons",
+          "description": "List with id and label. A tap fires the event avatar_event."
         }
       },
       "sections": {
@@ -97,6 +131,9 @@
         },
         "sequence": {
           "name": "Sequence"
+        },
+        "indoor": {
+          "name": "Indoor screen"
         }
       }
     },

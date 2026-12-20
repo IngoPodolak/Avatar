@@ -1,0 +1,2 @@
+// Mikrofon: gibt 16-Bit-Ton in kleinen Stücken samt Lautstärke weiter.
+registerProcessor('avatar-mic',class extends AudioWorkletProcessor{constructor(){super();this.b=new Int16Array(1024);this.n=0;this.s=0}process(i){const x=i[0]?.[0];if(x)for(const v of x){const c=Math.max(-1,Math.min(1,v));this.s+=c*c;this.b[this.n++]=c*32767;if(this.n==1024){this.port.postMessage({a:this.b.slice(),l:Math.sqrt(this.s/1024)});this.n=0;this.s=0}}return true}});

@@ -29,6 +29,24 @@ show:
           selector: {text: {}}
         light:
           selector: {text: {}}
+    indoor:
+      collapsed: true
+      fields:
+        layout:
+          selector:
+            select:
+              translation_key: layout
+              options: [bubble, popup, capsule, island, corner, sidebar, controls, full, ring, notice]
+        title:
+          example: Geschirrspüler
+          selector: {text: {}}
+        icon:
+          selector: {icon: {}}
+        entities:
+          selector: {entity: {multiple: true}}
+        buttons:
+          example: '[{"id": "done", "label": "Erledigt"}]'
+          selector: {object: {}}
     sequence:
       collapsed: true
       fields:
