@@ -53,7 +53,7 @@ function draw() {
     S.signedIn && el('section', {}, el('h2', {}, L('Anzeige', 'Display')),
       (() => { const i = el('input', { value: c.display, spellcheck: false, onchange: () => i.value.trim() && save('display', i.value.trim()) }); return row(L('Name des Bildschirms', 'Display name'), L('Damit sprechen Automationen diesen PC an', 'Automations address this PC with it'), i); })(),
       pick('layout', [['auto', L('Home Assistant entscheidet', 'Home Assistant decides')], ...n.layouts], L('Dynamisch nach den Regeln im Avatar Studio oder fest', 'Dynamic by the rules in Avatar Studio, or fixed'), L('Ansicht', 'Appearance')),
-      pick('voice_view', [['avatar', L('Nur den Avatar', 'Only the avatar')], ['text', L('Avatar mit Text und Reglern', 'Avatar with text and controls')]], null, L('Beim Sprechen zeigen', 'Show while talking')),
+      pick('voice_view', [['avatar', L('Nur den Avatar', 'Only the avatar')], ['text', L('Avatar mit Text und Reglern', 'Avatar with text and controls')]], null, L('Beim Sprechen und bei Meldungen', 'While talking and for messages')),
       pick('look', [['dark', L('Dunkel', 'Dark')], ['light', L('Hell', 'Light')]], null, L('Aussehen', 'Look')),
       pick('screen', [['mouse', L('Wo gerade die Maus ist', 'Where the mouse is')], ['main', L('Hauptbildschirm', 'Main monitor')]], null, L('Monitor', 'Monitor')),
       range('zoom', L('Größe', 'Size'), 60, 160, 10), range('volume', L('Lautstärke', 'Volume'), 0, 100, 5),

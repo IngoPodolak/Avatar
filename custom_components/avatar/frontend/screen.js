@@ -50,9 +50,13 @@ async function indoor(){if(ind)return ind;const{Indoor,LAYOUTS}=await import(BAS
  ind=new Indoor(document.getElementById('a'),{display:cfg.display||'desktop',device:cfg.device||'desktop',config:options(),
   onEvent:(t,x)=>ev(t,{scene:x.scene||''}).catch(()=>{}),onButton:(b,s)=>ev('button',{scene:s?.id||'',button:b.id}).catch(()=>({})),
   follow:s=>link.call({type:'avatar/scene',scene:s,avatar:away||'',bell:cfg.bell||''}).then(show).catch(()=>ind.close()),
-  ...(host?.listen&&cfg.hear!==false?{hear:()=>new Promise(r=>{heard=r;host.listen()}),unhear:()=>{heard=null;host.unlisten?.()}}:{})});
+  ...(host?.listen&&cfg.ears=='google'?{hear:()=>new Promise(r=>{heard=r;host.listen()}),unhear:()=>{heard=null;host.unlisten?.()}}:{})});
  paint();if(conf)ind.config=conf;new MutationObserver(report).observe(ind.w,{attributes:true,attributeFilter:['class','data-l','data-st','style']});new ResizeObserver(report).observe(ind.pn);return ind}
 let heard;
+// Mikrofon der Fernbedienung: die App liefert Stücke mit 16 kHz
+let pcm=new Set;
+window.avatarPcm=b=>{const s=atob(b),a=new Int16Array(s.length>>1);let e=0;for(let i=0;i<a.length;i++){let v=s.charCodeAt(2*i)|s.charCodeAt(2*i+1)<<8;if(v>32767)v-=65536;a[i]=v;e+=v*v}const l=Math.sqrt(e/a.length)/32768;for(const f of pcm)f({a,l})};
+function remoteMic(){window.avatarMic=host?.micStart&&cfg.ears!='google'?{async start(f){const first=!pcm.size;pcm.add(f);if(first){const no=host.micStart();if(no){pcm.delete(f);throw{say:no}}}},stop(f){pcm.delete(f);if(!pcm.size)host.micStop()}}:null}
 // Mikrofone für die Einstellungen der App; die Auswahl gilt nur für diese Seite
 async function mics(){if(!host?.hit)return;const M=await import(BASE+'mic.js');if(cfg.mic!=null)M.setMic(cfg.mic);tell({mics:await M.listMics().catch(()=>[])})}
 const options=()=>({hold:8,blur:false,look:'dark',...cfg});
@@ -66,7 +70,9 @@ function measure(){{if(!ind)return;const w=ind.w,open=!!ind.open_,st=open?w.data
 addEventListener('mousemove',e=>{if(!host?.hit)return;const t=ind?.open_&&ind.root.elementFromPoint(e.clientX,e.clientY);const on=!!t&&t!=ind.host;if(on!=hit)host.hit(hit=on)},{passive:true});
 let hit=false;
 
-async function show(m){const i=await indoor();away=m.avatar.id;await link.watch([...(m.scene.entities||[]),...rooms(conf)]);await host?.wake?.();paint();i.show(m);report()}
+// Vorab geladen hat das Fenster noch keine Größe
+async function sized(){for(let n=0;innerWidth<50&&n<40;n++)await new Promise(r=>setTimeout(r,30))}
+async function show(m){const i=await indoor();away=m.avatar.id;await link.watch([...(m.scene.entities||[]),...rooms(conf)]);await host?.wake?.();await sized();paint();i.show(m);report()}
 function take(m){busy=busy.then(async()=>{
  if(m.type=='config'){if(m.version!=VERSION){if(!ind?.open_)return location.reload();fresh=true}conf=m;link.watch(rooms(m));if(ind)ind.config=m;else await indoor();tell({avatar:m.avatar?.id,avatars:(m.avatars||[]).map(a=>[a.id,typeof a.name=='object'?a.name.de||a.name.en:a.name])});face(m)}
  else if(m.type=='hide')ind?.close();else if(m.type=='show'&&!cfg.quiet)await show(m)}).catch(e=>{console.error('Avatar',e);tell({error:String(e?.message||e)})})}
@@ -78,11 +84,12 @@ async function face(m){if(!host?.face)return;const a=m.avatars?.find(a=>a.id==cf
 const key={// Fernbedienung
  list(){return[...ind.root.querySelectorAll('.pn>.ctl .m,.pn>.ctl .x .ib,.chip,.in button')].filter(e=>e.offsetParent&&getComputedStyle(e).visibility!='hidden')},
  press(k){const L=this.list(),a=ind.root.activeElement,i=L.indexOf(a);if(k=='back')return ind.close();if(k=='ok'){if(i>=0)return a.click();return L.length&&ind.ctx.kind=='talk'?ind.mic():ind.close()}if(!L.length)return;const d=k=='left'||k=='up'?-1:1;(L[i<0?0:(i+d+L.length)%L.length]).focus();ind.touch()}};
-async function command(c,x){if(c=='config'){cfg={...cfg,...json(x)};mics();if(ind){Object.assign(ind.cfg,options());ind.stage.o.volume=(cfg.volume??100)/100;paint();if(conf)face(conf)}return}
+async function command(c,x){if(c=='config'){const was=cfg.ears;cfg={...cfg,...json(x)};remoteMic();if(ind&&was!=cfg.ears&&!ind.open_)return location.reload();mics();if(ind){Object.assign(ind.cfg,options());ind.stage.o.volume=(cfg.volume??100)/100;paint();if(conf)face(conf)}return}
  if(c=='ask'&&link.up)return(await indoor()).ask(x,false);if(c=='net')return link.now();if(c=='message')return take(json(x));if(c=='close')return ind?.close();if(c=='key')return ind?.open_&&key.press(x);if(c=='heard'){const f=heard;heard=null;return f?.(json(x))}
  if(!link.up){link.now();tell({refused:link.bad?'auth':'offline'});return}
- const i=await indoor();if(c=='toggle'&&i.open_)return i.close();if(c=='test')return link.call({type:'call_service',domain:'avatar',service:'show',service_data:{display:cfg.display,message:x||'Guten Tag. Ich bin jetzt auch hier für Sie da.',mood:'f',gesture:'invite'}});await host?.wake?.();if(conf)await link.watch(rooms(conf));c=='type'?i.type():i.start();report()}
+ for(let n=0;!conf&&n<40;n++)await new Promise(r=>setTimeout(r,100));
+ const i=await indoor();if(c=='toggle'&&i.open_&&i.ctx.kind=='talk')return i.close();if(c=='test')return link.call({type:'call_service',domain:'avatar',service:'show',service_data:{display:cfg.display,message:x||'Guten Tag. Ich bin jetzt auch hier für Sie da.',mood:'f',gesture:'invite'}});await host?.wake?.();await sized();if(conf)await link.watch(rooms(conf));c=='type'?i.type():i.start();report()}
 window.avatarCommand=(c,x)=>command(c,x).catch(e=>{console.error('Avatar',e);tell({error:String(e?.message||e)})});
 setInterval(()=>{if(fresh&&!ind?.open_)location.reload()},5000);
 if(!host)document.getElementById('a').innerHTML='<p style="font:18px system-ui;padding:40px;color:#888">Diese Seite wird von der Avatar-App für PC und Fernseher genutzt.<br>This page is used by the Avatar app for desktop and TV.</p>';
-else{cfg=json(await host.config());await link.open();tell({ready:true})}
+else{cfg=json(await host.config());remoteMic();await link.open();tell({ready:true})}
