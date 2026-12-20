@@ -1,0 +1,106 @@
+# Avatar für Home Assistant
+
+Eine sprechende Figur für deine Dashboards: Sie begrüßt Gäste am Türbildschirm, erinnert mit einer Geste ans Klingeln, verkleidet sich zu Anlässen und sagt Meldungen an. Mund, Mimik und Arme bewegen sich passend zur Sprache.
+
+🇬🇧 [English](README.md)
+
+![Avatare](docs/images/avatars.jpg)
+
+## Was dabei ist
+
+- **Avatare:** Albrecht (Butler mit roter Krawatte), Argus (Lichtpunkte), Helene (Hausdame) und Onyx (schwarzes Glas). Eigene Avatare stellst du aus Kopf, Körper, Stil, Farbe und Stimme zusammen.
+- **Situationen:** fünf Begrüßungen mit Geste, Erinnerung ans Klingeln, Paketbote, Tiefkühlware, Essen, Kumpel, Halloween, Weihnachten, Geburtstag, Grillparty, Rückfrage mit Tasten, Nachricht und mehr.
+- **Avatar Studio** in der Seitenleiste: Situationen und Avatare ohne YAML anlegen, ansehen und anhören.
+- **Eigene Requisiten** als 3D-Datei (`.glb`) hochladen.
+- **Jede Stimme**, die in Home Assistant als Sprachausgabe eingerichtet ist. Die mitgelieferten deutschen Sprüche haben eigene Aufnahmen.
+- **Aktionen und Ereignisse** für Automationen, dazu eine fertige Vorlage für die Haustür.
+
+![Avatar Studio](docs/images/studio.png)
+
+## Installation
+
+1. **Einstellungen → Marketplace → ⋮ → Über Link hinzufügen**
+2. `https://github.com/IngoPodolak/Avatar` eintragen, Art **Integration**, installieren
+3. Home Assistant neu starten
+4. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Avatar**
+
+Bis Home Assistant 2026.10 geht es genauso über HACS → Benutzerdefinierte Repositories.
+
+## Bildschirm einrichten
+
+Füge auf dem Dashboard des Türbildschirms die Karte **Avatar** hinzu und gib dem Bildschirm einen Namen, zum Beispiel `haustuer`. Die Karte ist im Betrieb unsichtbar und blendet den Avatar im Vollbild ein. Bei mehreren Ansichten kommt sie in jede Ansicht, die offen bleiben kann.
+
+```yaml
+type: custom:avatar-card
+display: haustuer
+```
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `display` | – | Name des Bildschirms |
+| `mode` | `overlay` | `overlay` = Vollbild, `inline` = in der Karte |
+| `height` | `480` | Höhe bei `inline` in Pixeln |
+| `hold` | `4` | Sekunden, die der Avatar nach dem Sprechen bleibt |
+| `volume` | `100` | Lautstärke in Prozent |
+| `captions` | `true` | Untertitel |
+| `bell` | `false` | Klingeltaste auf dem Bildschirm |
+| `preload` | `true` | Programmteile vorab laden |
+
+### Ton
+
+Browser spielen Ton erst nach einer Berührung ab. Für ein Wandpanel:
+
+- **Mini-PC mit Chrome/Chromium:** mit `--kiosk --autoplay-policy=no-user-gesture-required` starten
+- **Android-Tablet mit Fully Kiosk Browser:** *Web Content Settings → Autoplay Audio* einschalten
+
+Ohne Freigabe läuft der Avatar stumm mit Untertiteln.
+
+## Automationen
+
+```yaml
+action: avatar.show
+data:
+  scene: [greet_point, greet_tie, greet_watch]   # eine davon, zufällig
+  display: haustuer
+  next: waiting        # wenn nichts passiert …
+  next_after: 12       # … nach 12 Sekunden
+```
+
+Eigener Text mit beliebigem Avatar:
+
+```yaml
+action: avatar.show
+data:
+  message: Die Waschmaschine ist fertig.
+  avatar: argus
+  display: wohnzimmer
+```
+
+Platzhalter: Steht im Text `{name}`, füllst du ihn mit `variables: {name: Max}`. `avatar.hide` blendet den Avatar aus.
+
+**Vorlage für die Haustür:** [avatar_tuer.yaml](blueprints/automation/avatar_tuer.yaml) unter *Automationen → Vorlagen → Vorlage importieren* mit der GitHub-Adresse einfügen. Sie verbindet Personenerkennung, Klingel, Kalender und erkannte Gesichter.
+
+**Ereignis** `avatar_event`: `type` ist `started`, `finished`, `closed`, `button` oder `bell`, dazu `display`, `scene` und `button`. Beispiel: Bei der Rückfrage tippt jemand auf „Paket“:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: avatar_event
+    event_data: {type: button, display: haustuer, button: parcel}
+```
+
+> **Sicherheit:** Jeder vor der Tür kann die Tasten drücken, und eine Jacke mit Logo kann jeder tragen. Öffne eine Paketbox nur, wenn zusätzlich eine Lieferung erwartet wird und die Box leer ist. Haustüren gehören nicht in solche Automationen.
+>
+> **Gesichtserkennung:** Speichere nur Personen, die zugestimmt haben, und richte die Kamera möglichst nur auf dein Grundstück.
+
+## Geräte
+
+Die Figuren werden live in 3D gezeichnet. Gedacht ist das für einen Mini-PC ab Intel N100 oder ein kräftiges Android-Tablet mit aktuellem Chrome. Auf schwächeren Geräten verringert die Karte von selbst die Auflösung.
+
+## Eigene Köpfe und Körper
+
+[`tools/rocketbox`](tools/rocketbox) wandelt weitere Figuren aus der freien Microsoft-Rocketbox-Bibliothek um. Das Ergebnis liegt in `frontend/models/heads/<id>` und `frontend/models/bodies/<id>`. Damit sie im Studio auswählbar sind, kommen sie zusätzlich in die Listen `head` und `body` in `studio.js`.
+
+## Lizenz
+
+Code: MIT. Figuren, Stimme und Bibliotheken: siehe [LICENSES.md](custom_components/avatar/LICENSES.md). Hobbyprojekt ohne Anspruch auf Support.

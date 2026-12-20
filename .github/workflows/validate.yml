@@ -1,0 +1,21 @@
+name: Validate
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check JavaScript and JSON
+        run: |
+          for f in custom_components/avatar/frontend/*.js; do node --check --input-type=module < "$f"; done
+          python3 -c "import json,glob; [json.load(open(f)) for f in glob.glob('custom_components/**/*.json', recursive=True)]"

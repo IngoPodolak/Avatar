@@ -1,0 +1,114 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Avatar",
+        "description": "Sets up the avatar. Afterwards you will find the Avatar Studio in the sidebar."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Avatar is already set up."
+    }
+  },
+  "exceptions": {
+    "unknown_scene": {
+      "message": "Unknown scene: {name}"
+    },
+    "unknown_avatar": {
+      "message": "Unknown avatar: {name}"
+    },
+    "not_loaded": {
+      "message": "Avatar is not set up."
+    }
+  },
+  "selector": {
+    "mood": {
+      "options": {
+        "n": "Neutral",
+        "r": "Raised eyebrow",
+        "f": "Friendly",
+        "s": "Tired, sighing",
+        "g": "Stern",
+        "u": "Surprised"
+      }
+    }
+  },
+  "services": {
+    "show": {
+      "name": "Show avatar",
+      "description": "Shows the avatar with a scene or an own text.",
+      "fields": {
+        "scene": {
+          "name": "Scene",
+          "description": "One or more; with several, one is picked at random."
+        },
+        "avatar": {
+          "name": "Avatar",
+          "description": "Leave empty for the standard avatar."
+        },
+        "display": {
+          "name": "Display",
+          "description": "Name of the screen set in the card. Empty: all screens."
+        },
+        "message": {
+          "name": "Text",
+          "description": "Own text instead of the saved one."
+        },
+        "mood": {
+          "name": "Mood",
+          "description": "Facial expression for the own text."
+        },
+        "variables": {
+          "name": "Placeholders",
+          "description": "Fills placeholders like name in the text."
+        },
+        "gesture": {
+          "name": "Gesture",
+          "description": "Overrides the gesture of the scene."
+        },
+        "hat": {
+          "name": "Hat",
+          "description": "Overrides the hat."
+        },
+        "prop": {
+          "name": "Prop",
+          "description": "Overrides the prop."
+        },
+        "light": {
+          "name": "Light",
+          "description": "Overrides the light."
+        },
+        "hold": {
+          "name": "Stay afterwards",
+          "description": "How long the avatar stays after speaking."
+        },
+        "next": {
+          "name": "Next scene",
+          "description": "Scene that follows if nothing happens."
+        },
+        "next_after": {
+          "name": "Next after",
+          "description": "Waiting time before the next scene."
+        }
+      },
+      "sections": {
+        "appearance": {
+          "name": "Appearance"
+        },
+        "sequence": {
+          "name": "Sequence"
+        }
+      }
+    },
+    "hide": {
+      "name": "Hide avatar",
+      "description": "Hides the avatar.",
+      "fields": {
+        "display": {
+          "name": "Display",
+          "description": "Name of the screen set in the card. Empty: all screens."
+        }
+      }
+    }
+  }
+}

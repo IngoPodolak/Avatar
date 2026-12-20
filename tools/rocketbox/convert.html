@@ -1,0 +1,39 @@
+<!DOCTYPE html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+// Wandelt ein Microsoft-Rocketbox-FBX (_facial) in das kompakte Teile-Format der Avatar-Karte um.
+import * as T from 'three';import{FBXLoader}from'three/addons/loaders/FBXLoader.js';
+const M={};['PP','FF','TH','DD','KK','CH','SS','nn','RR','aa','E','I','O','U'].forEach((v,i)=>M[v]=['AA_VI_'+String(i+1).padStart(2,'0')+'_'+v]);
+const A=(...n)=>n.map(x=>'AK_'+x);
+Object.assign(M,{browDn:A('01_BrowDownLeft','02_BrowDownRight'),browIn:A('03_BrowInnerUp'),browL:A('04_BrowOuterUpLeft'),browR:A('05_BrowOuterUpRight'),blink:A('09_EyeBlinkLeft','10_EyeBlinkRight'),lookD:A('11_EyeLookDownLeft','12_EyeLookDownRight'),lookU:A('17_EyeLookUpLeft','18_EyeLookUpRight'),lookL:A('15_EyeLookOutLeft','14_EyeLookInRight'),lookR:A('13_EyeLookInLeft','16_EyeLookOutRight'),squint:A('19_EyeSquintLeft','20_EyeSquintRight'),wide:A('21_EyeWideLeft','22_EyeWideRight'),smile:A('44_MouthSmileLeft','45_MouthSmileRight'),smirk:A('44_MouthSmileLeft'),frown:A('30_MouthFrownLeft','31_MouthFrownRight'),jaw:A('25_JawOpen')});
+const names=Object.keys(M),FN=[];for(const S of['L','R']){FN.push(S+'_Clavicle',S+'_UpperArm',S+'_Forearm',S+'_Hand');for(let f=0;f<5;f++)FN.push(S+'_Finger'+f,S+'_Finger'+f+'1',S+'_Finger'+f+'2')}
+window.convert=async(fbx,parts,maskUrl)=>{
+ let mask=null;if(maskUrl){const b=await createImageBitmap(await(await fetch(maskUrl)).blob()),c=new OffscreenCanvas(b.width,b.height).getContext('2d');c.drawImage(b,0,0);const d=c.getImageData(0,0,b.width,b.height).data;mask=(u,v)=>d[(Math.min(b.height-1,Math.max(0,(1-v)*b.height|0))*b.width+Math.min(b.width-1,Math.max(0,u*b.width|0)))*4]/255}
+ const g=await new FBXLoader().loadAsync(fbx);g.updateMatrixWorld(true);let m;g.traverse(x=>{if(x.isMesh)m=x});
+ const G=m.geometry,P=G.attributes.position,N=G.attributes.normal,U=G.attributes.uv,SI=G.attributes.skinIndex,SW=G.attributes.skinWeight,mats=[].concat(m.material).map(x=>x.name),bones=m.skeleton.bones,md=m.morphTargetDictionary,mp=G.morphAttributes.position,mw=m.matrixWorld,nm=new T.Matrix3().getNormalMatrix(mw),l3=new T.Matrix3().setFromMatrix4(mw);
+ const bp=n=>{const b=bones.find(b=>b.name=='Bip01_'+n);return b.getWorldPosition(new T.Vector3())};
+ const hwB=bones.map(b=>{let q=b;while(q&&q.isBone){if(/Head$/.test(q.name))return 1;q=q.parent}return /Neck/.test(b.name)?.45:0}),bmap=bones.map(b=>FN.indexOf(b.name.replace('Bip01_',''))+1);
+ const eyeL=bp('LEye'),eyeR=bp('REye'),ey=(eyeL.y+eyeR.y)/2,neck=bp('Neck'),head=bp('Head'),cut=bp('Spine').y-5.5,vw=new T.Vector3(),res=names.map(n=>M[n].map(s=>{const a=mp[md['blendShape1.'+s]];if(!a)throw Error('Morph fehlt: '+s);return a}));
+ const out={};let off,chunks;const put=a=>{while(off%4){chunks.push(new Uint8Array(1));off++}const o=off;chunks.push(new Uint8Array(a.buffer,a.byteOffset,a.byteLength));off+=a.byteLength;return[o,a.length]};
+ for(const[file,kinds]of Object.entries(parts)){off=0;chunks=[];const ps={};let box=null;
+  for(const kind of kinds){const mi=mats.findIndex(x=>x.toLowerCase().includes(kind));if(mi<0)continue;const key=new Map,idx=[],src=[];
+   for(const gr of G.groups.filter(x=>x.materialIndex==mi))for(let t=gr.start;t<gr.start+gr.count;t+=3){let keep=kind!='body';if(!keep)for(let k=0;k<3;k++){vw.fromBufferAttribute(P,t+k).applyMatrix4(mw);let aw=0;for(let j=0;j<4;j++)if(bmap[SI.getComponent(t+k,j)])aw+=SW.getComponent(t+k,j);if(vw.y>cut||aw>.5)keep=true}if(!keep)continue;
+    for(let k=0;k<3;k++){const v=t+k;vw.fromBufferAttribute(P,v).applyMatrix4(mw);const K=[vw.x*1e3|0,vw.y*1e3|0,vw.z*1e3|0,N.getX(v)*50|0,N.getY(v)*50|0,N.getZ(v)*50|0,U.getX(v)*8e3|0,U.getY(v)*8e3|0].join();let q=key.get(K);if(q===undefined){q=src.length;key.set(K,q);src.push(v)}idx.push(q)}}
+   const n=src.length,pos=new Float32Array(n*3),nor=new Int8Array(n*4),uv=new Float32Array(n*2),aux=new Uint8Array(n*4),sk=new Uint8Array(n*4),sw=new Uint8Array(n*4),pk=new Map,pw=new Int32Array(n);
+   src.forEach((v,q)=>{vw.fromBufferAttribute(P,v).applyMatrix4(mw);vw.toArray(pos,q*3);const K=vw.toArray().map(x=>Math.round(x*500)).join();if(!pk.has(K))pk.set(K,pk.size);pw[q]=pk.get(K);vw.fromBufferAttribute(N,v).applyMatrix3(nm).normalize();nor.set([vw.x*127,vw.y*127,vw.z*127],q*4);uv.set([U.getX(v),U.getY(v)],q*2);
+    if(kind=='head'&&mask){const h=mask(U.getX(v),U.getY(v)),up=Math.min(1,Math.max(0,(pos[q*3+1]-ey+2.6)/10));for(let c=0;c<3;c++)pos[q*3+c]+=vw.getComponent(c)*h*(.35+.75*up)}
+    let w=0;for(let k=0;k<4;k++){const b=SI.getComponent(v,k),x=SW.getComponent(v,k);w+=x*hwB[b];if(kind=='body'){const j=bmap[b];for(let z=0;z<4;z++)if(sw[q*4+z]==0||sk[q*4+z]==j){sk[q*4+z]=j;sw[q*4+z]+=Math.round(x*255);break}}}aux[q*4]=Math.round(Math.min(1,w)*255)});
+   const par=[...Array(pk.size).keys()],f=x=>{while(par[x]!=x)x=par[x]=par[par[x]];return x};for(let t=0;t<idx.length;t+=3){par[f(pw[idx[t]])]=f(pw[idx[t+1]]);par[f(pw[idx[t+2]])]=f(pw[idx[t+1]])}
+   const bb={};for(let q=0;q<n;q++)(bb[f(pw[q])]??=new T.Box3).expandByPoint(vw.fromArray(pos,q*3));
+   if(kind=='head'){for(let q=0;q<n;q++){const c=bb[f(pw[q])],s=c.getSize(new T.Vector3()),e=c.getCenter(new T.Vector3());if(s.x<4.2&&s.x>1.5&&Math.abs(e.y-ey)<1.5&&Math.abs(Math.abs(e.x)-eyeL.x)<1)aux[q*4+1]=255}
+    const b=new T.Box3();for(let q=0;q<n;q++)if(pos[q*3+1]>ey+5)b.expandByPoint(vw.fromArray(pos,q*3));box=[b.min.toArray(),b.max.toArray()].map(a=>a.map(x=>+x.toFixed(2)))}
+   const part={n,pos:put(pos),nor:put(nor),uv:put(uv),aux:put(aux),idx:put(new Uint16Array(idx)),morph:{}};
+   if(kind=='body'){part.sk=put(sk);part.sw=put(sw)}
+   else{const np=pk.size,bn=p=>{const a=new Float32Array(np*3),A=new T.Vector3,B=new T.Vector3,C=new T.Vector3;for(let t=0;t<idx.length;t+=3){const i=[idx[t],idx[t+1],idx[t+2]];A.fromArray(p,i[0]*3);B.fromArray(p,i[1]*3).sub(A);C.fromArray(p,i[2]*3).sub(A);B.cross(C);for(const z of i){const o=pw[z]*3;a[o]+=B.x;a[o+1]+=B.y;a[o+2]+=B.z}}for(let o=0;o<a.length;o+=3){const l=Math.hypot(a[o],a[o+1],a[o+2])||1;a[o]/=l;a[o+1]/=l;a[o+2]/=l}return a},b0=bn(pos);
+    names.forEach((nme,z)=>{const d=new Float32Array(n*3);src.forEach((v,q)=>{for(const a of res[z]){vw.fromBufferAttribute(a,v);if(!G.morphTargetsRelative){vw.x-=P.getX(v);vw.y-=P.getY(v);vw.z-=P.getZ(v)}vw.applyMatrix3(l3);d[q*3]+=vw.x;d[q*3+1]+=vw.y;d[q*3+2]+=vw.z}});const b1=bn(pos.map((x,k)=>x+d[k])),ids=[];for(let q=0;q<n;q++)if(Math.hypot(d[q*3],d[q*3+1],d[q*3+2])>.004)ids.push(q);
+     const I=new Uint16Array(ids),D=new Int16Array(ids.length*3),Q=new Int8Array(ids.length*3);ids.forEach((q,k)=>{for(let c=0;c<3;c++){D[k*3+c]=Math.round(d[q*3+c]*4000);Q[k*3+c]=Math.max(-127,Math.min(127,(b1[pw[q]*3+c]-b0[pw[q]*3+c])*63))}});part.morph[nme]=[put(I),put(D),put(Q)]})}
+   ps[kind]=part}
+  const B=new Uint8Array(off);let o=0;for(const c of chunks){B.set(c,o);o+=c.length}let s='';for(let k=0;k<B.length;k+=32768)s+=String.fromCharCode(...B.subarray(k,k+32768));
+  const r=v=>v.toArray().map(x=>+x.toFixed(3));out[file]=JSON.stringify({format:1,names,parts:ps,pivot:[0,+(neck.y*.71+head.y*.29).toFixed(3),+((neck.z+head.z)/2+1.2).toFixed(3)],eyes:[r(eyeL),r(eyeR)],neck:r(neck),skull:box,bones:ps.body?FN.map(n=>[n,r(bp(n))]):undefined,b64:btoa(s)})}
+ return out};
+window.ready=1;
+</script>

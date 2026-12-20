@@ -1,0 +1,832 @@
+{
+ "avatars": [
+  {
+   "id": "albrecht",
+   "name": "Albrecht",
+   "style": "real",
+   "head": "senior",
+   "body": "suit",
+   "tie": "#a80d1c",
+   "background": "slate",
+   "voice": {
+    "engine": "builtin"
+   }
+  },
+  {
+   "id": "argus",
+   "name": "Argus",
+   "style": "points",
+   "head": "classic",
+   "body": "suit",
+   "background": "night",
+   "voice": {
+    "engine": "builtin"
+   }
+  },
+  {
+   "id": "helene",
+   "name": "Helene",
+   "style": "real",
+   "head": "lady",
+   "body": "lady",
+   "background": "slate",
+   "voice": {
+    "engine": ""
+   }
+  },
+  {
+   "id": "onyx",
+   "name": "Onyx",
+   "style": "onyx",
+   "head": "classic",
+   "body": "suit",
+   "background": "black",
+   "voice": {
+    "engine": "builtin"
+   }
+  }
+ ],
+ "scenes": [
+  {
+   "id": "greet_point",
+   "name": {
+    "de": "Begrüßung: zeigt zur Klingel",
+    "en": "Greeting: points at the bell"
+   },
+   "group": "greeting",
+   "clip": {
+    "id": "greet_point",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Schönen guten Tag.",
+      "mood": "n",
+      "pause": 350
+     },
+     {
+      "text": "Die Klingel finden Sie rechts. Es ist der Knopf mit der Glocke.",
+      "mood": "r",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "Good day to you.",
+      "mood": "n",
+      "pause": 350
+     },
+     {
+      "text": "You will find the bell on the right. It is the button with the bell on it.",
+      "mood": "r",
+      "pause": 0
+     }
+    ]
+   },
+   "gesture": "point"
+  },
+  {
+   "id": "greet_tie",
+   "name": {
+    "de": "Begrüßung: richtet die Krawatte",
+    "en": "Greeting: straightens the tie"
+   },
+   "group": "greeting",
+   "clip": {
+    "id": "greet_tie",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Einen Augenblick, bitte.",
+      "mood": "n",
+      "pause": 1100
+     },
+     {
+      "text": "So. Jetzt dürfen Sie klingeln.",
+      "mood": "f",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "One moment, please.",
+      "mood": "n",
+      "pause": 1100
+     },
+     {
+      "text": "There. Now you may ring.",
+      "mood": "f",
+      "pause": 0
+     }
+    ]
+   },
+   "gesture": "tie"
+  },
+  {
+   "id": "greet_watch",
+   "name": {
+    "de": "Begrüßung: schaut auf die Uhr",
+    "en": "Greeting: checks the watch"
+   },
+   "group": "greeting",
+   "clip": {
+    "id": "greet_watch",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Sie kommen genau richtig.",
+      "mood": "r",
+      "pause": 450
+     },
+     {
+      "text": "Zum Klingeln, meine ich. Rechts, bitte.",
+      "mood": "f",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "You are right on time.",
+      "mood": "r",
+      "pause": 450
+     },
+     {
+      "text": "For ringing the bell, I mean. On the right, please.",
+      "mood": "f",
+      "pause": 0
+     }
+    ]
+   },
+   "gesture": "watch"
+  },
+  {
+   "id": "greet_knock",
+   "name": {
+    "de": "Begrüßung: klopft an die Scheibe",
+    "en": "Greeting: knocks on the glass"
+   },
+   "group": "greeting",
+   "clip": {
+    "id": "greet_knock",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Klopfen bringt nichts. Ich habe es versucht.",
+      "mood": "n",
+      "pause": 350
+     },
+     {
+      "text": "Nehmen Sie lieber die Klingel.",
+      "mood": "r",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "Knocking does not help. I have tried.",
+      "mood": "n",
+      "pause": 350
+     },
+     {
+      "text": "Do use the bell instead.",
+      "mood": "r",
+      "pause": 0
+     }
+    ]
+   },
+   "gesture": "knock"
+  },
+  {
+   "id": "greet_shrug",
+   "name": {
+    "de": "Begrüßung: zuckt mit den Schultern",
+    "en": "Greeting: shrugs"
+   },
+   "group": "greeting",
+   "clip": {
+    "id": "greet_shrug",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Ich würde Ihnen ja öffnen.",
+      "mood": "u",
+      "pause": 350
+     },
+     {
+      "text": "Aber ohne Klingeln fehlt mir dafür die rechtliche Grundlage.",
+      "mood": "r",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "I would love to open the door for you.",
+      "mood": "u",
+      "pause": 350
+     },
+     {
+      "text": "But without a ring, I lack the legal basis.",
+      "mood": "r",
+      "pause": 0
+     }
+    ]
+   },
+   "gesture": "shrug"
+  },
+  {
+   "id": "waiting",
+   "name": {
+    "de": "Keiner klingelt",
+    "en": "Nobody rings"
+   },
+   "group": "greeting",
+   "clip": {
+    "id": "waiting",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Lassen Sie sich ruhig Zeit.",
+      "mood": "s",
+      "pause": 450
+     },
+     {
+      "text": "Ich bin ein Bildschirm. Ich habe heute nichts mehr vor.",
+      "mood": "r",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "Do take your time.",
+      "mood": "s",
+      "pause": 450
+     },
+     {
+      "text": "I am a screen. I have no other plans today.",
+      "mood": "r",
+      "pause": 0
+     }
+    ]
+   },
+   "gesture": "yawn"
+  },
+  {
+   "id": "bell",
+   "name": {
+    "de": "Es hat geklingelt",
+    "en": "The bell rang"
+   },
+   "group": "greeting",
+   "clip": {
+    "id": "bell",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Na also.",
+      "mood": "u",
+      "pause": 350
+     },
+     {
+      "text": "Ich melde Sie an. Einen kleinen Moment, bitte.",
+      "mood": "f",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "There we are.",
+      "mood": "u",
+      "pause": 350
+     },
+     {
+      "text": "I shall announce you. One moment, please.",
+      "mood": "f",
+      "pause": 0
+     }
+    ]
+   },
+   "gesture": "bow"
+  },
+  {
+   "id": "parcel",
+   "name": {
+    "de": "Paketbote",
+    "en": "Parcel courier"
+   },
+   "group": "visitor",
+   "clip": {
+    "id": "parcel",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Ein Paket, wie schön.",
+      "mood": "n",
+      "pause": 300
+     },
+     {
+      "text": "Die Box ist offen. Legen Sie es einfach hinein.",
+      "mood": "f",
+      "pause": 350
+     },
+     {
+      "text": "Werfen ginge auch, aber wir sind ja unter uns.",
+      "mood": "r",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "A parcel, how lovely.",
+      "mood": "n",
+      "pause": 300
+     },
+     {
+      "text": "The box is open. Just place it inside.",
+      "mood": "f",
+      "pause": 350
+     },
+     {
+      "text": "Throwing would work too, but we are among friends.",
+      "mood": "r",
+      "pause": 0
+     }
+    ]
+   },
+   "hat": "cap",
+   "prop": "parcel"
+  },
+  {
+   "id": "frozen",
+   "name": {
+    "de": "Tiefkühlware",
+    "en": "Frozen food"
+   },
+   "group": "visitor",
+   "clip": {
+    "id": "frozen",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Das Eisfach ist schon kalt. Bitte alles dort hinein.",
+      "mood": "n",
+      "pause": 400
+     },
+     {
+      "text": "Das Vanilleeis habe ich gezählt. Nur damit wir uns verstehen.",
+      "mood": "r",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "The freezer is already cold. Everything in there, please.",
+      "mood": "n",
+      "pause": 400
+     },
+     {
+      "text": "I have counted the vanilla ice cream. Just so we understand each other.",
+      "mood": "r",
+      "pause": 0
+     }
+    ]
+   },
+   "hat": "beanie",
+   "wear": [
+    "scarf"
+   ],
+   "prop": "vanille",
+   "light": "cold",
+   "background": "cold"
+  },
+  {
+   "id": "food",
+   "name": {
+    "de": "Essen kommt",
+    "en": "Food delivery"
+   },
+   "group": "visitor",
+   "clip": {
+    "id": "food",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Das riecht ganz hervorragend.",
+      "mood": "f",
+      "pause": 350
+     },
+     {
+      "text": "Bitte auf die Ablage stellen. Ich sage drinnen Bescheid.",
+      "mood": "n",
+      "pause": 350
+     },
+     {
+      "text": "Bevor es kalt wird. Oder bevor ich probiere.",
+      "mood": "r",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "That smells quite excellent.",
+      "mood": "f",
+      "pause": 350
+     },
+     {
+      "text": "On the shelf, please. I will let them know inside.",
+      "mood": "n",
+      "pause": 350
+     },
+     {
+      "text": "Before it gets cold. Or before I try some.",
+      "mood": "r",
+      "pause": 0
+     }
+    ]
+   },
+   "prop": "cloche"
+  },
+  {
+   "id": "friend",
+   "name": {
+    "de": "Kumpel",
+    "en": "Friend"
+   },
+   "group": "visitor",
+   "clip": {
+    "id": "friend",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Ach, du bist es.",
+      "mood": "r",
+      "pause": 400
+     },
+     {
+      "text": "Das Bier ist kalt, und man erwartet dich bereits.",
+      "mood": "f",
+      "pause": 350
+     },
+     {
+      "text": "Ich räume dann mal die guten Gläser weg.",
+      "mood": "s",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "Oh, it is you.",
+      "mood": "r",
+      "pause": 400
+     },
+     {
+      "text": "The beer is cold, and you are expected.",
+      "mood": "f",
+      "pause": 350
+     },
+     {
+      "text": "I shall put the good glasses away, then.",
+      "mood": "s",
+      "pause": 0
+     }
+    ]
+   },
+   "hat": "shades",
+   "prop": "beer"
+  },
+  {
+   "id": "halloween",
+   "name": {
+    "de": "Halloween",
+    "en": "Halloween"
+   },
+   "group": "party",
+   "clip": {
+    "id": "halloween",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Ihr habt also tatsächlich geklingelt.",
+      "mood": "g",
+      "pause": 500
+     },
+     {
+      "text": "Mutig. Nehmt euch etwas Süßes.",
+      "mood": "r",
+      "pause": 350
+     },
+     {
+      "text": "Der Letzte hat alles genommen. Er wohnt jetzt im Keller.",
+      "mood": "f",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "So you actually rang the bell.",
+      "mood": "g",
+      "pause": 500
+     },
+     {
+      "text": "Brave. Help yourselves to something sweet.",
+      "mood": "r",
+      "pause": 350
+     },
+     {
+      "text": "The last one took everything. He lives in the cellar now.",
+      "mood": "f",
+      "pause": 0
+     }
+    ]
+   },
+   "wear": [
+    "cape"
+   ],
+   "prop": "pumpkin",
+   "light": "spooky",
+   "background": "spooky"
+  },
+  {
+   "id": "christmas",
+   "name": {
+    "de": "Weihnachten",
+    "en": "Christmas"
+   },
+   "group": "party",
+   "clip": {
+    "id": "christmas",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Frohe Weihnachten. Kommen Sie herein, der Glühwein ist heiß.",
+      "mood": "f",
+      "pause": 400
+     },
+     {
+      "text": "Gesungen wird leider auch.",
+      "mood": "s",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "Merry Christmas. Do come in, the mulled wine is hot.",
+      "mood": "f",
+      "pause": 400
+     },
+     {
+      "text": "Unfortunately, there will be singing.",
+      "mood": "s",
+      "pause": 0
+     }
+    ]
+   },
+   "hat": "santa",
+   "prop": "mug",
+   "light": "warm",
+   "background": "warm"
+  },
+  {
+   "id": "birthday",
+   "name": {
+    "de": "Geburtstag",
+    "en": "Birthday"
+   },
+   "group": "party",
+   "clip": {
+    "id": "birthday",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Schön, dass Sie da sind. Es gibt Kuchen.",
+      "mood": "f",
+      "pause": 400
+     },
+     {
+      "text": "Nach dem Alter fragen wir heute nicht.",
+      "mood": "r",
+      "pause": 400
+     },
+     {
+      "text": "Die Feuerwehr kennt es bereits.",
+      "mood": "s",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "Lovely that you are here. There is cake.",
+      "mood": "f",
+      "pause": 400
+     },
+     {
+      "text": "We do not ask about the age today.",
+      "mood": "r",
+      "pause": 400
+     },
+     {
+      "text": "The fire brigade already knows.",
+      "mood": "s",
+      "pause": 0
+     }
+    ]
+   },
+   "hat": "party",
+   "prop": "cake",
+   "light": "warm",
+   "background": "gold"
+  },
+  {
+   "id": "bbq",
+   "name": {
+    "de": "Grillparty",
+    "en": "Barbecue"
+   },
+   "group": "party",
+   "clip": {
+    "id": "bbq",
+    "language": "de"
+   },
+   "lines": {
+    "de": [
+     {
+      "text": "Zum Grillen bitte hinten herum, in den Garten.",
+      "mood": "f",
+      "pause": 350
+     },
+     {
+      "text": "Folgen Sie dem Rauch. Und falls Sie Salat mitbringen: Danke, wir haben schon einen.",
+      "mood": "r",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "For the barbecue, please go round the back, into the garden.",
+      "mood": "f",
+      "pause": 350
+     },
+     {
+      "text": "Follow the smoke. And if you brought salad: thank you, we already have one.",
+      "mood": "r",
+      "pause": 0
+     }
+    ]
+   },
+   "hat": "chef",
+   "wear": [
+    "apron"
+   ],
+   "prop": "fork",
+   "background": "garden"
+  },
+  {
+   "id": "ask",
+   "name": {
+    "de": "Rückfrage",
+    "en": "Ask the visitor"
+   },
+   "group": "visitor",
+   "gesture": "invite",
+   "hold": 20,
+   "lines": {
+    "de": [
+     {
+      "text": "Guten Tag.",
+      "mood": "n",
+      "pause": 250
+     },
+     {
+      "text": "Was darf ich melden?",
+      "mood": "r",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "Good day.",
+      "mood": "n",
+      "pause": 250
+     },
+     {
+      "text": "Whom may I announce?",
+      "mood": "r",
+      "pause": 0
+     }
+    ]
+   },
+   "buttons": [
+    {
+     "id": "parcel",
+     "label": {
+      "de": "Paket",
+      "en": "Parcel"
+     },
+     "scene": "parcel"
+    },
+    {
+     "id": "food",
+     "label": {
+      "de": "Essen",
+      "en": "Food"
+     },
+     "scene": "food"
+    },
+    {
+     "id": "visit",
+     "label": {
+      "de": "Besuch",
+      "en": "Visit"
+     },
+     "scene": "bell"
+    }
+   ]
+  },
+  {
+   "id": "info",
+   "name": {
+    "de": "Nachricht",
+    "en": "Message"
+   },
+   "group": "info",
+   "gesture": "invite",
+   "lines": {
+    "de": [
+     {
+      "text": "Ich hätte da eine Mitteilung.",
+      "mood": "n",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "I have a message for you.",
+      "mood": "n",
+      "pause": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "goodbye",
+   "name": {
+    "de": "Verabschiedung",
+    "en": "Goodbye"
+   },
+   "group": "greeting",
+   "gesture": "wave",
+   "lines": {
+    "de": [
+     {
+      "text": "Kommen Sie gut heim.",
+      "mood": "f",
+      "pause": 300
+     },
+     {
+      "text": "Ich bleibe einfach hier.",
+      "mood": "s",
+      "pause": 0
+     }
+    ],
+    "en": [
+     {
+      "text": "Have a safe trip home.",
+      "mood": "f",
+      "pause": 300
+     },
+     {
+      "text": "I shall simply stay here.",
+      "mood": "s",
+      "pause": 0
+     }
+    ]
+   }
+  }
+ ]
+}

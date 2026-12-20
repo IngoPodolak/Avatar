@@ -1,0 +1,45 @@
+show:
+  fields:
+    scene:
+      example: greet_point
+      selector: {select: {multiple: true, custom_value: true, options: []}}
+    avatar:
+      example: albrecht
+      selector: {select: {custom_value: true, options: []}}
+    display:
+      example: front_door
+      selector: {text: {multiple: true}}
+    message:
+      example: Die Waschmaschine ist fertig.
+      selector: {text: {multiline: true}}
+    mood:
+      selector:
+        select: {translation_key: mood, options: [n, r, f, s, g, u]}
+    variables:
+      example: '{"name": "Max"}'
+      selector: {object: {}}
+    appearance:
+      collapsed: true
+      fields:
+        gesture:
+          selector: {text: {}}
+        hat:
+          selector: {text: {}}
+        prop:
+          selector: {text: {}}
+        light:
+          selector: {text: {}}
+    sequence:
+      collapsed: true
+      fields:
+        hold:
+          selector: {number: {min: 0, max: 600, unit_of_measurement: s, mode: box}}
+        next:
+          selector: {select: {custom_value: true, options: []}}
+        next_after:
+          selector: {number: {min: 0, max: 600, unit_of_measurement: s, mode: box}}
+hide:
+  fields:
+    display:
+      example: front_door
+      selector: {text: {multiple: true}}

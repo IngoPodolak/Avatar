@@ -1,0 +1,476 @@
+"""Avatar: a talking character for Home Assistant dashboards."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+import random
+import re
+from typing import Any
+
+from aiohttp import web
+import voluptuous as vol
+
+from homeassistant.components import frontend, panel_custom, tts, websocket_api
+from homeassistant.components.http import (
+    KEY_HASS,
+    KEY_HASS_USER,
+    HomeAssistantView,
+    StaticPathConfig,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_set_service_schema
+from homeassistant.loader import async_get_integration
+from homeassistant.util import slugify, ulid
+from homeassistant.util.yaml import load_yaml_dict
+
+from .const import (
+    ASSET_DIR,
+    DOMAIN,
+    EVENT,
+    MAX_UPLOAD,
+    MOODS,
+    PANEL,
+    URL_ASSETS,
+    URL_STATIC,
+)
+from .library import KINDS, Library, localize
+
+_LOGGER = logging.getLogger(__name__)
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+type AvatarConfigEntry = ConfigEntry[AvatarManager]
+
+SHOW_SCHEMA = vol.Schema(
+    {
+        vol.Optional("scene"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("avatar"): cv.string,
+        vol.Optional("display"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("message"): cv.string,
+        vol.Optional("mood"): vol.In(MOODS),
+        vol.Optional("variables"): dict,
+        vol.Optional("gesture"): cv.string,
+        vol.Optional("hat"): cv.string,
+        vol.Optional("wear"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("prop"): cv.string,
+        vol.Optional("light"): cv.string,
+        vol.Optional("background"): cv.string,
+        vol.Optional("hold"): vol.All(vol.Coerce(float), vol.Range(0, 3600)),
+        vol.Optional("next"): cv.string,
+        vol.Optional("next_after"): vol.All(vol.Coerce(float), vol.Range(0, 3600)),
+    }
+)
+HIDE_SCHEMA = vol.Schema(
+    {vol.Optional("display"): vol.All(cv.ensure_list, [cv.string])}
+)
+
+
+def _fill(text: str, values: dict[str, Any]) -> str:
+    """Replace {placeholders}; unknown ones disappear."""
+    text = re.sub(r"\{(\w+)\}", lambda m: str(values.get(m[1], "")), text)
+    return re.sub(r"\s+([,.!?])", r"\1", re.sub(r" {2,}", " ", text)).strip()
+
+
+class AvatarManager:
+    """Connect actions, library, speech and displays."""
+
+    def __init__(self, hass: HomeAssistant, version: str) -> None:
+        """Initialize the manager."""
+        self.hass = hass
+        self.version = version
+        self.library = Library(hass)
+        self.displays: dict[int, tuple[str, Any]] = {}
+        self._last: dict[str, str] = {}
+
+    @property
+    def language(self) -> str:
+        """Return the two letter system language."""
+        return self.hass.config.language.split("-")[0]
+
+    def build(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Turn an action call into a complete description for the displays."""
+        scenes, avatars = self.library.items("scenes"), self.library.items("avatars")
+        wanted = data.get("scene") or ["info"]
+        if unknown := [s for s in wanted if s not in scenes]:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_scene",
+                translation_placeholders={"name": ", ".join(unknown)},
+            )
+        pool = [s for s in wanted if s != self._last.get("scene")] or wanted
+        scene = dict(scenes[random.choice(pool)])
+        self._last["scene"] = scene["id"]
+        avatar_id = data.get("avatar") or self.library.settings.get("avatar", "albrecht")
+        if avatar_id not in avatars:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_avatar",
+                translation_placeholders={"name": avatar_id},
+            )
+        for key in (
+            "gesture", "hat", "wear", "prop", "light", "background", "hold", "next", "next_after",
+        ):
+            if key in data:
+                scene[key] = data[key]
+        lang, lines = self.language, scene["lines"]
+        if data.get("message"):
+            lines = [{"text": data["message"], "mood": data.get("mood", "n"), "pause": 0}]
+            scene.pop("clip", None)
+        else:
+            lines = localize(lines, lang)
+            if variants := scene.get("variants"):
+                lines = random.choice([lines, *variants])
+        values = data.get("variables") or {}
+        filled = [{**ln, "text": _fill(ln["text"], values)} for ln in lines]
+        scene["lines"] = [ln for ln in filled if ln["text"]]
+        scene["name"] = localize(scene["name"], lang)
+        scene["buttons"] = [
+            {**b, "label": localize(b["label"], lang)} for b in scene.get("buttons", [])
+        ]
+        scene.pop("variants", None)
+        avatar = avatars[avatar_id]
+        return {
+            "type": "show",
+            "id": ulid.ulid_now(),
+            "avatar": avatar,
+            "scene": scene,
+            "props": list(self.library.items("props").values()),
+            "speech": self.speech(scene, avatar, lang),
+        }
+
+    def speech(
+        self, scene: dict[str, Any], avatar: dict[str, Any], lang: str
+    ) -> dict[str, Any] | None:
+        """Provide audio: the shipped recording if it fits, otherwise TTS."""
+        voice, clip = avatar.get("voice", {}), scene.get("clip")
+        engine = voice.get("engine", "")
+        if clip and engine == "builtin":
+            default = self.library.defaults["scenes"].get(clip["id"])
+            if default and scene["lines"] == default["lines"].get(clip["language"]):
+                return {"clip": clip["id"]}
+        if not scene["lines"]:
+            return None
+        if engine in ("", "builtin"):
+            engine = self.library.settings.get("tts") or ""
+        if engine == "none":
+            return None
+        resolved = tts.async_resolve_engine(self.hass, engine or None)
+        if not resolved:
+            return None
+        options = dict(voice.get("options") or {})
+        if voice.get("voice"):
+            options["voice"] = voice["voice"]
+        try:
+            stream = tts.async_create_stream(
+                self.hass,
+                resolved,
+                language=voice.get("language") or self._tts_language(resolved),
+                options=options,
+            )
+            stream.async_set_message(" ".join(ln["text"] for ln in scene["lines"]))
+        except HomeAssistantError as err:
+            _LOGGER.warning("No speech for the avatar: %s", err)
+            return None
+        return {"url": stream.url}
+
+    def _tts_language(self, engine: str) -> str | None:
+        """Find the engine's language that matches the system language."""
+        entity = self.hass.states.get(engine) and self.hass.data[
+            tts.DATA_COMPONENT
+        ].get_entity(engine)
+        provider = entity or self.hass.data[tts.DATA_TTS_MANAGER].providers.get(engine)
+        if provider is None:
+            return None
+        full = self.hass.config.language.replace("_", "-").lower()
+        if full == "de":
+            full = "de-de"
+        langs = {x.replace("_", "-").lower(): x for x in provider.supported_languages}
+        return (
+            langs.get(full)
+            or langs.get(self.language)
+            or next((v for k, v in langs.items() if k.startswith(self.language)), None)
+        )
+
+    @callback
+    def send(self, message: dict[str, Any], displays: list[str] | None) -> int:
+        """Send a message to the matching displays."""
+        names = {slugify(d) for d in displays or []}
+        count = 0
+        for name, forward in list(self.displays.values()):
+            if not names or slugify(name) in names:
+                forward(message)
+                count += 1
+        return count
+
+    async def async_update_service(self) -> None:
+        """Offer current scenes, avatars and displays in the action editor."""
+        path = Path(__file__).parent / "services.yaml"
+        desc = await self.hass.async_add_executor_job(load_yaml_dict, str(path))
+        fields, lang = desc["show"]["fields"], self.language
+        fields = fields | {"next": fields["sequence"]["fields"]["next"]}
+        for field, kind in (("scene", "scenes"), ("next", "scenes"), ("avatar", "avatars")):
+            fields[field]["selector"]["select"]["options"] = [
+                {"value": k, "label": localize(i["name"], lang)}
+                for k, i in self.library.items(kind).items()
+            ]
+        for service in ("show", "hide"):
+            async_set_service_schema(self.hass, DOMAIN, service, desc[service])
+
+
+async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
+    """Register the parts that live as long as Home Assistant runs."""
+    assets = Path(hass.config.path(ASSET_DIR))
+    await hass.async_add_executor_job(lambda: assets.mkdir(exist_ok=True))
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(URL_STATIC, str(Path(__file__).parent / "frontend"), True),
+            StaticPathConfig(URL_ASSETS, str(assets), False),
+        ]
+    )
+    hass.http.register_view(AvatarUploadView())
+    for command in (ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene):
+        websocket_api.async_register_command(hass, command)
+
+    async def show(call: ServiceCall) -> None:
+        manager = _manager(hass)
+        message = manager.build(dict(call.data))
+        if not manager.send(message, call.data.get("display")):
+            _LOGGER.debug("No avatar display is connected")
+
+    async def hide(call: ServiceCall) -> None:
+        _manager(hass).send({"type": "hide"}, call.data.get("display"))
+
+    hass.services.async_register(DOMAIN, "show", show, SHOW_SCHEMA)
+    hass.services.async_register(DOMAIN, "hide", hide, HIDE_SCHEMA)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: AvatarConfigEntry) -> bool:
+    """Set up Avatar from a config entry."""
+    version = str((await async_get_integration(hass, DOMAIN)).version)
+    manager = AvatarManager(hass, version)
+    await manager.library.async_load()
+    entry.runtime_data = manager
+    await manager.async_update_service()
+    card = f"{URL_STATIC}/card.js?v={version}"
+    frontend.add_extra_js_url(hass, card)
+    entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, card))
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL,
+        webcomponent_name="avatar-studio",
+        sidebar_title="Avatar Studio",
+        sidebar_icon="mdi:account-tie-voice",
+        module_url=f"{URL_STATIC}/studio.js?v={version}",
+        require_admin=True,
+        config={"version": version},
+    )
+    entry.async_on_unload(lambda: frontend.async_remove_panel(hass, PANEL))
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: AvatarConfigEntry) -> bool:
+    """Unload a config entry."""
+    return True
+
+
+def _manager(hass: HomeAssistant) -> AvatarManager:
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="not_loaded"
+        )
+    return entries[0].runtime_data
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "avatar/subscribe", vol.Optional("display", default=""): str}
+)
+@callback
+def ws_subscribe(hass, connection, msg):
+    """Let a display wait for scenes."""
+    manager = _manager(hass)
+    key = id(connection), msg["id"]
+
+    @callback
+    def forward(message: dict[str, Any]) -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], message))
+
+    manager.displays[key] = (msg["display"], forward)
+    connection.subscriptions[msg["id"]] = lambda: manager.displays.pop(key, None)
+    connection.send_result(msg["id"], {"version": manager.version})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "avatar/library"})
+@callback
+def ws_library(hass, connection, msg):
+    """Return avatars, scenes and props."""
+    manager = _manager(hass)
+    connection.send_result(
+        msg["id"],
+        {
+            **manager.library.as_dict(),
+            "language": manager.language,
+            "version": manager.version,
+            "displays": sorted({n or "" for n, _ in manager.displays.values()}),
+        },
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/save",
+        vol.Required("kind"): vol.In(KINDS),
+        vol.Required("item"): dict,
+    }
+)
+@websocket_api.async_response
+async def ws_save(hass, connection, msg):
+    """Create or change an item."""
+    manager = _manager(hass)
+    try:
+        item = await manager.library.async_set(msg["kind"], msg["item"])
+    except (vol.Invalid, KeyError) as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    await manager.async_update_service()
+    connection.send_result(msg["id"], item)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/delete",
+        vol.Required("kind"): vol.In(KINDS),
+        vol.Required("item_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_delete(hass, connection, msg):
+    """Delete an own item or reset a shipped one."""
+    manager = _manager(hass)
+    item = await manager.library.async_delete(msg["kind"], msg["item_id"])
+    if item and msg["kind"] == "props":
+        file = Path(hass.config.path(ASSET_DIR)) / Path(item["url"]).name
+        await hass.async_add_executor_job(lambda: file.unlink(missing_ok=True))
+    await manager.async_update_service()
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/settings",
+        vol.Optional("avatar"): str,
+        vol.Optional("tts"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_settings(hass, connection, msg):
+    """Change the standard avatar and voice."""
+    await _manager(hass).library.async_set_settings(
+        {k: msg[k] for k in ("avatar", "tts") if k in msg}
+    )
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/test",
+        vol.Required("scene"): dict,
+        vol.Required("avatar"): dict,
+        vol.Optional("variables"): dict,
+    }
+)
+@callback
+def ws_test(hass, connection, msg):
+    """Prepare an unsaved scene for the studio preview."""
+    manager = _manager(hass)
+    scene, lang = dict(msg["scene"]), manager.language
+    values = msg.get("variables") or {}
+    lines = []
+    for line in localize(scene.get("lines") or [], lang) or []:
+        if text := _fill(line["text"], values):
+            lines.append({"mood": "n", "pause": 0, **line, "text": text})
+    scene["lines"] = lines
+    connection.send_result(
+        msg["id"],
+        {"lines": lines, "speech": manager.speech(scene, msg["avatar"], lang)},
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/event",
+        vol.Required("event"): vol.In(("started", "finished", "closed", "button", "bell")),
+        vol.Optional("display", default=""): str,
+        vol.Optional("scene", default=""): str,
+        vol.Optional("button", default=""): str,
+    }
+)
+@callback
+def ws_event(hass, connection, msg):
+    """Fire an event for automations."""
+    hass.bus.async_fire(
+        EVENT,
+        {
+            "type": msg["event"],
+            **{k: msg[k] for k in ("display", "scene", "button")},
+        },
+        context=connection.context(msg),
+    )
+    scene = None
+    if msg["event"] == "button":
+        manager = _manager(hass)
+        source = manager.library.items("scenes").get(msg["scene"], {})
+        scene = next(
+            (b.get("scene") for b in source.get("buttons", []) if b["id"] == msg["button"]),
+            None,
+        )
+    connection.send_result(msg["id"], {"scene": scene})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/scene",
+        vol.Required("scene"): str,
+        vol.Optional("avatar", default=""): str,
+    }
+)
+@callback
+def ws_scene(hass, connection, msg):
+    """Return a follow-up scene to the display that asks for it."""
+    try:
+        data = {"scene": [msg["scene"]]}
+        if msg["avatar"]:
+            data["avatar"] = msg["avatar"]
+        connection.send_result(msg["id"], _manager(hass).build(data))
+    except ServiceValidationError as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+
+
+class AvatarUploadView(HomeAssistantView):
+    """Accept own props as GLB files."""
+
+    url = "/api/avatar/upload"
+    name = "api:avatar:upload"
+
+    async def post(self, request: web.Request) -> web.Response:
+        """Store an uploaded file."""
+        if not request[KEY_HASS_USER].is_admin:
+            return self.json_message("Admin only", 403)
+        hass = request.app[KEY_HASS]
+        request._client_max_size = MAX_UPLOAD  # noqa: SLF001
+        name = slugify(request.query.get("name", "")) or "prop"
+        data = await request.read()
+        if data[:4] != b"glTF":
+            return self.json_message("Not a GLB file", 400)
+        file = f"{name[:40]}_{ulid.ulid_now()[-6:].lower()}.glb"
+        target = Path(hass.config.path(ASSET_DIR)) / file
+        await hass.async_add_executor_job(target.write_bytes, data)
+        return self.json({"url": f"{URL_ASSETS}/{file}"})

@@ -1,0 +1,114 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Avatar",
+        "description": "Richtet den Avatar ein. Danach findest du in der Seitenleiste das Avatar Studio."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Avatar ist bereits eingerichtet."
+    }
+  },
+  "exceptions": {
+    "unknown_scene": {
+      "message": "Unbekannte Situation: {name}"
+    },
+    "unknown_avatar": {
+      "message": "Unbekannter Avatar: {name}"
+    },
+    "not_loaded": {
+      "message": "Avatar ist nicht eingerichtet."
+    }
+  },
+  "selector": {
+    "mood": {
+      "options": {
+        "n": "Neutral",
+        "r": "Augenbraue hoch",
+        "f": "Freundlich",
+        "s": "Müde, seufzend",
+        "g": "Streng",
+        "u": "Überrascht"
+      }
+    }
+  },
+  "services": {
+    "show": {
+      "name": "Avatar zeigen",
+      "description": "Zeigt den Avatar mit einer Situation oder einem eigenen Text.",
+      "fields": {
+        "scene": {
+          "name": "Situation",
+          "description": "Eine oder mehrere; bei mehreren wird zufällig gewählt."
+        },
+        "avatar": {
+          "name": "Avatar",
+          "description": "Leer lassen für den Standard-Avatar."
+        },
+        "display": {
+          "name": "Display",
+          "description": "Name des Bildschirms aus der Karte. Leer: alle Bildschirme."
+        },
+        "message": {
+          "name": "Text",
+          "description": "Eigener Text statt des gespeicherten."
+        },
+        "mood": {
+          "name": "Stimmung",
+          "description": "Mimik zum eigenen Text."
+        },
+        "variables": {
+          "name": "Platzhalter",
+          "description": "Füllt Platzhalter wie name im Text."
+        },
+        "gesture": {
+          "name": "Geste",
+          "description": "Überschreibt die Geste der Situation."
+        },
+        "hat": {
+          "name": "Kopfbedeckung",
+          "description": "Überschreibt die Kopfbedeckung."
+        },
+        "prop": {
+          "name": "Requisite",
+          "description": "Überschreibt die Requisite."
+        },
+        "light": {
+          "name": "Licht",
+          "description": "Überschreibt die Lichtstimmung."
+        },
+        "hold": {
+          "name": "Anzeigedauer danach",
+          "description": "So lange bleibt der Avatar nach dem Sprechen sichtbar."
+        },
+        "next": {
+          "name": "Danach",
+          "description": "Situation, die folgt, wenn nichts passiert."
+        },
+        "next_after": {
+          "name": "Danach nach",
+          "description": "Wartezeit bis zur Folgesituation."
+        }
+      },
+      "sections": {
+        "appearance": {
+          "name": "Aussehen"
+        },
+        "sequence": {
+          "name": "Ablauf"
+        }
+      }
+    },
+    "hide": {
+      "name": "Avatar ausblenden",
+      "description": "Blendet den Avatar aus.",
+      "fields": {
+        "display": {
+          "name": "Display",
+          "description": "Name des Bildschirms aus der Karte. Leer: alle Bildschirme."
+        }
+      }
+    }
+  }
+}

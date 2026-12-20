@@ -1,0 +1,164 @@
+blueprint:
+  name: "Avatar: Empfang an der Haustür"
+  description: >-
+    Begrüßt Personen vor der Tür, erinnert ans Klingeln, erkennt bekannte Gesichter
+    und begrüßt Gäste passend zum Anlass im Kalender.
+    Öffnet bewusst keine Türen oder Boxen.
+  domain: automation
+  author: Ingo Podolak
+  source_url: https://github.com/IngoPodolak/Avatar/blob/main/blueprints/automation/avatar_tuer.yaml
+  homeassistant:
+    min_version: "2025.1.0"
+  input:
+    person:
+      name: Person erkannt
+      description: Zum Beispiel der Personen-Sensor deiner Türkamera aus Frigate.
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    bell:
+      name: Klingel
+      description: Sensor, Ereignis oder Taste der Klingel.
+      selector:
+        entity:
+          filter:
+            - domain: [binary_sensor, event, input_button, button]
+    display:
+      name: Bildschirm
+      description: Name des Bildschirms aus der Avatar-Karte.
+      default: haustuer
+      selector:
+        text:
+    greetings:
+      name: Begrüßungen
+      description: Eine davon kommt zufällig.
+      default: [greet_point, greet_tie, greet_watch, greet_knock, greet_shrug]
+      selector:
+        select:
+          multiple: true
+          custom_value: true
+          options:
+            - {value: greet_point, label: Zeigt zur Klingel}
+            - {value: greet_tie, label: Richtet die Krawatte}
+            - {value: greet_watch, label: Schaut auf die Uhr}
+            - {value: greet_knock, label: Klopft an die Scheibe}
+            - {value: greet_shrug, label: Zuckt mit den Schultern}
+            - {value: ask, label: Rückfrage mit Tasten}
+    wait:
+      name: Erinnern nach
+      description: So lange darf jemand warten, bevor der Hinweis zum Klingeln kommt.
+      default: 12
+      selector:
+        number: {min: 3, max: 120, unit_of_measurement: s}
+    pause:
+      name: Ruhe zwischen zwei Begrüßungen
+      default: 30
+      selector:
+        number: {min: 0, max: 900, unit_of_measurement: s}
+    extras:
+      name: Anlässe und Gesichter
+      icon: mdi:party-popper
+      collapsed: true
+      input:
+        calendar:
+          name: Kalender für Feiern
+          description: >-
+            Kommt im Titel Weihnachten, Geburtstag, Grillen oder Halloween vor,
+            begrüßt der Avatar passend.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: calendar
+        face:
+          name: Sensor für erkannte Gesichter
+          description: Sein Zustand ist der Name der erkannten Person, zum Beispiel aus Frigate.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+        friend_scene:
+          name: Situation für bekannte Gesichter
+          description: "Den Namen bekommt die Situation als Platzhalter name."
+          default: friend
+          selector:
+            text:
+
+mode: restart
+max_exceeded: silent
+
+variables:
+  calendar_entity: !input calendar
+  pause_seconds: !input pause
+  last_run: "{{ this.attributes.last_triggered }}"
+  party: >-
+    {% set e = calendar_entity if calendar_entity is string else '' %}
+    {% set t = (state_attr(e, 'message') or '') | lower if e and is_state(e, 'on') else '' %}
+    {{ 'christmas' if 'weihnacht' in t else 'birthday' if 'geburtstag' in t
+       else 'bbq' if 'grill' in t else 'halloween' if 'halloween' in t else '' }}
+
+triggers:
+  - trigger: state
+    entity_id: !input person
+    from: "off"
+    to: "on"
+    id: person
+  - trigger: state
+    entity_id: !input person
+    from: "on"
+    to: "off"
+    for: "00:00:08"
+    id: gone
+  - trigger: state
+    entity_id: !input bell
+    not_from: [unavailable, unknown]
+    not_to: [unavailable, unknown, "off"]
+    id: bell
+  - trigger: state
+    entity_id: !input face
+    not_to: [unavailable, unknown, none, None, "", Unknown]
+    id: face
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: gone
+        sequence:
+          - action: avatar.hide
+            data:
+              display: !input display
+      - conditions:
+          - condition: trigger
+            id: bell
+        sequence:
+          - action: avatar.show
+            data:
+              scene: "{{ party or 'bell' }}"
+              display: !input display
+      - conditions:
+          - condition: trigger
+            id: face
+        sequence:
+          - action: avatar.show
+            data:
+              scene: !input friend_scene
+              display: !input display
+              variables:
+                name: "{{ trigger.to_state.state }}"
+      - conditions:
+          - condition: trigger
+            id: person
+          - condition: template
+            value_template: >-
+              {{ last_run in ['None', none, ''] or
+                 (now() - (last_run | as_datetime)).total_seconds() > pause_seconds }}
+        sequence:
+          - action: avatar.show
+            data:
+              scene: !input greetings
+              display: !input display
+              next: waiting
+              next_after: !input wait
