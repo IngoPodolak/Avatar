@@ -93,7 +93,7 @@ async def async_ask(
     def collect(log_id: str, _event: Any, data: dict[str, Any]) -> None:
         content = data.get("content")
         if isinstance(content, dict) and content.get("role") == "tool_result":
-            logs.setdefault(log_id, []).extend(_targets(content.get("tool_result")))
+            logs.setdefault(log_id, []).extend(result_targets(content.get("tool_result")))
 
     unsubscribe = _subscribe(hass, collect)
     try:
@@ -112,7 +112,7 @@ async def async_ask(
     finally:
         unsubscribe()
     speech = response.get("speech", {}).get("plain", {}).get("speech") or ""
-    ids = _targets(response) + logs.get(result.conversation_id or "", [])
+    ids = result_targets(response) + logs.get(result.conversation_id or "", [])
     return {
         "text": speech,
         "conversation_id": result.conversation_id,
@@ -122,7 +122,7 @@ async def async_ask(
     }
 
 
-def _targets(response: Any) -> list[str]:
+def result_targets(response: Any) -> list[str]:
     """Return the entities of an intent response."""
     data = response.get("data") if isinstance(response, dict) else None
     success = data.get("success") if isinstance(data, dict) else None

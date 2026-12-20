@@ -41,6 +41,8 @@ Options: `mode` (`overlay`/`inline`), `bell_side` (`left`/`right`/`up`/`down`, d
 
 `mode: indoor` adds a bar with the avatar's head to the dashboard. Tap and talk or type: the question goes to a Home Assistant Assist pipeline, and the avatar speaks the answer with matching controls for the devices involved. Ten ways to appear are chosen by rules in Avatar Studio (**Indoor display**): conversation or message, number of questions, devices, buttons, text length, time, screen size, avatar or the state of an entity. Options: `launcher` (`pill`/`round`/`none`), `pipeline`, `voice` (`avatar`/`assistant`/`none`), `look` (`auto`/`dark`/`light`), `suggestions`, `follow_up`, `blur`. `avatar.show` also takes `layout`, `title`, `icon`, `entities` and `buttons`. The microphone needs https.
 
+`talk: live` switches to Gemini Live: listening and speaking at the same time, with interruptions. It uses the account, instructions and exposed devices of the **Google Gemini** integration; the API key stays on the server. Options: `live_voice`, `barge_in`. If Live is not available, the conversation continues the normal way. On Google's free tier, content may be used to improve its products; the paid tier is billed per minute.
+
 **Testing:** *Test full screen* in the Avatar Studio shows the selected scene right away, without a card.
 
 **Sound:** browsers block sound until the first touch. Start Chrome with `--kiosk --autoplay-policy=no-user-gesture-required`, or enable *Autoplay Audio* in Fully Kiosk Browser. Otherwise the avatar runs silently with captions.

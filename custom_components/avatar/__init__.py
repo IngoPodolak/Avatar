@@ -42,6 +42,7 @@ from .const import (
 )
 from .converse import async_ask, persona, sentences
 from .library import BUTTON, KINDS, RULE, Library, localize
+from .live import LiveSession, async_check
 
 _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -108,6 +109,7 @@ class AvatarManager:
         self.library = Library(hass)
         self.displays: dict[Any, tuple[str, Any, str]] = {}
         self._last: dict[str, str] = {}
+        self.live: dict[str, LiveSession] = {}
 
     @property
     def language(self) -> str:
@@ -361,7 +363,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         ]
     )
     hass.http.register_view(AvatarUploadView())
-    for command in (ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene):
+    for command in (ws_live, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene):
         websocket_api.async_register_command(hass, command)
 
     async def show(call: ServiceCall) -> None:
@@ -437,6 +439,96 @@ def ws_subscribe(hass, connection, msg):
     connection.subscriptions[msg["id"]] = lambda: manager.displays.pop(key, None)
     connection.send_result(msg["id"], {"version": manager.version})
     forward(manager.config())
+
+
+LIVE = {
+    vol.Optional("pipeline", default=""): str,
+    vol.Optional("avatar", default=""): str,
+    vol.Optional("voice", default=""): vol.Match(r"^[A-Za-z]{0,30}$"),
+    vol.Optional("model", default=""): vol.Match(r"^[a-z0-9.\-]{0,80}$"),
+}
+
+
+def _live_session(hass, connection, msg, send) -> LiveSession:
+    """Prepare a live conversation for an avatar."""
+    manager = _manager(hass)
+    avatars = manager.library.items("avatars")
+    avatar = avatars.get(msg["avatar"]) or manager.config()["avatar"]
+    prompt = manager.library.settings.get("persona", persona(manager.language))
+    female = avatar.get("head") == "lady"
+    return LiveSession(
+        hass,
+        send,
+        connection.context(msg),
+        pipeline=msg["pipeline"],
+        voice=msg["voice"] or ("Kore" if female else "Charon"),
+        model=msg["model"],
+        persona=prompt.replace("{name}", localize(avatar["name"], manager.language)),
+        language=manager.language,
+    )
+
+
+@websocket_api.websocket_command({vol.Required("type"): "avatar/live", **LIVE})
+@callback
+def ws_live(hass, connection, msg):
+    """Open a live conversation; audio arrives as binary messages (16 kHz, 16 bit)."""
+    manager, key = _manager(hass), ulid.ulid_now()
+
+    @callback
+    def send(message: dict[str, Any]) -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], message))
+
+    session = _live_session(hass, connection, msg, send)
+
+    @callback
+    def audio(_hass, _connection, data: bytes) -> None:
+        session.put(data)
+
+    handler, unregister = connection.async_register_binary_handler(audio)
+    manager.live[key] = session
+    task = hass.async_create_background_task(session.run(), "avatar live")
+
+    @callback
+    def stop() -> None:
+        unregister()
+        manager.live.pop(key, None)
+        task.cancel()
+
+    connection.subscriptions[msg["id"]] = stop
+    connection.send_result(msg["id"])
+    send({"type": "open", "session": key, "handler": handler})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/live_send",
+        vol.Required("session"): str,
+        vol.Required("text"): vol.All(str, vol.Length(min=1, max=4000)),
+    }
+)
+@callback
+def ws_live_send(hass, connection, msg):
+    """Type something into a live conversation."""
+    if not (session := _manager(hass).live.get(msg["session"])):
+        connection.send_error(msg["id"], "not_found", "Conversation has ended")
+        return
+    session.put(msg["text"])
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/live_check",
+        vol.Optional("text", default="Hallo, bitte stelle dich kurz vor."): str,
+        **LIVE,
+    }
+)
+@websocket_api.async_response
+async def ws_live_check(hass, connection, msg):
+    """Test whether Gemini Live works with this account."""
+    session = _live_session(hass, connection, msg, lambda _: None)
+    connection.send_result(msg["id"], await async_check(hass, session, msg["text"]))
 
 
 @websocket_api.websocket_command(
