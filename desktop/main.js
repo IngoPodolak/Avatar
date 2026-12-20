@@ -1,0 +1,253 @@
+// Avatar für den PC: sitzt im Tray und blendet die Figur über allen Programmen ein.
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, session, globalShortcut, powerMonitor, shell } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+const TEST = process.env.AVATAR_TEST;
+if (TEST) app.setPath('userData', path.join(TEST, 'profile'));
+const LINUX = process.platform === 'linux';
+const store = require('./store');
+const auth = require('./auth');
+
+const ORDERS = { '--talk': 'toggle', '--type': 'type', '--close': 'close' };
+const order = (argv) => Object.entries(ORDERS).find(([k]) => argv.includes(k))?.[1];
+if (!app.requestSingleInstanceLock()) app.exit(0);
+
+const boot = store.load();
+// Im Heimnetz ohne https gibt Chromium das Mikrofon sonst nicht frei; gilt nur für die eigene Adresse
+if (boot.url.startsWith('http://')) app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', boot.url);
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+if (LINUX) { app.commandLine.appendSwitch('ozone-platform', 'x11'); app.commandLine.appendSwitch('enable-transparent-visuals'); }
+app.setAppUserModelId('io.github.ingopodolak.avatar');
+
+let win, tray, prefs, hideT, loadT, busy = false, update = '', wait = 5, failed = '';
+const now = { link: 'off', open: false, name: 'Avatar', layouts: [], avatars: [], mics: [], pipelines: [], face: '', keyError: '' };
+let de = true;
+const L = (a, b) => (de ? a : b);
+const icon = (n) => path.join(__dirname, 'icons', n);
+
+// ---- Fenster über allen Programmen
+function area() {
+  const d = store.load().screen === 'main' ? screen.getPrimaryDisplay() : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  return d.workArea;
+}
+function makeWindow() {
+  if (win) return;
+  win = new BrowserWindow({
+    ...area(), show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, movable: false,
+    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, title: 'Avatar', icon: icon('icon.png'),
+    ...(LINUX ? { type: 'notification' } : {}),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  if (!LINUX) win.setIgnoreMouseEvents(true, { forward: true });
+  const c = win.webContents;
+  const stay = (e) => { if (!mine(e.url)) { e.preventDefault(); link('auth'); } };
+  c.on('will-navigate', stay);
+  c.on('will-redirect', stay);
+  c.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  c.on('did-fail-load', (_e, code, _d, _u, main) => { if (main && code !== -3) retry('offline'); });
+  c.on('did-navigate', (_e, _u, code) => { if (code >= 400) retry(code === 404 ? 'missing' : 'offline'); else wait = 5; });
+  c.on('render-process-gone', () => retry('offline'));
+  if (TEST) c.on('console-message', (e) => fs.appendFileSync(path.join(TEST, 'page.log'), `${e.level} ${e.message}\n`));
+  win.on('close', (e) => { if (!app.quitting) { e.preventDefault(); win.hide(); } });
+}
+const mine = (u) => { try { return !!store.load().url && new URL(u).origin === store.load().url; } catch { return false; } };
+function retry(why) {
+  link(why);
+  clearTimeout(loadT);
+  loadT = setTimeout(load, wait * 1000);
+  wait = Math.min(60, wait * 2);
+}
+function load() {
+  clearTimeout(loadT);
+  if (!store.load().url || !store.login()) return link('auth');
+  makeWindow();
+  link('wait');
+  win.loadURL(store.load().url + '/avatar/screen').catch(() => {});
+}
+function link(s) {
+  if (now.link === s) return;
+  now.link = s;
+  if (s !== 'up' && now.open) shown(false);
+  menu(); changed();
+}
+function shown(on, focus) {
+  clearTimeout(hideT);
+  now.open = on;
+  if (!win) return;
+  if (!on) { hideT = setTimeout(() => { win.hide(); if (!LINUX) win.setIgnoreMouseEvents(true, { forward: true }); }, 420); return; }
+  if (!win.isVisible()) {
+    win.setBounds(area());
+    if (LINUX) win.setShape([{ x: 0, y: 0, width: 1, height: 1 }]);
+    win.showInactive();
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.moveTop();
+  }
+  if (focus) win.focus();
+}
+const send = (c, x) => win?.webContents.executeJavaScript(`window.avatarCommand?.(${JSON.stringify(c)},${JSON.stringify(x ?? null)})`, true).catch(() => {});
+function run(c) {
+  if (now.link === 'auth' || now.link === 'off') return settings();
+  if (now.link !== 'up') send('net');
+  if (c === 'type') shown(true, true);
+  send(c);
+}
+
+const page = (e) => win && e.sender === win.webContents && mine(e.senderFrame?.url || '');
+const CFG = ['display', 'layout', 'zoom', 'volume', 'quiet', 'talk', 'voice', 'voice_view', 'pipeline', 'live_voice', 'barge_in', 'follow_up', 'look', 'mic'];
+const pageConfig = () => JSON.stringify({ device: 'desktop', ...Object.fromEntries(CFG.map((k) => [k, store.load()[k]])) });
+ipcMain.handle('page:config', (e) => (page(e) ? pageConfig() : '{}'));
+ipcMain.handle('page:token', (e) => (page(e) ? auth.token() : null));
+ipcMain.handle('page:wake', (e) => { if (page(e)) shown(true); });
+ipcMain.on('page:hit', (e, on) => { if (page(e) && !LINUX && now.open) win.setIgnoreMouseEvents(!on, { forward: true }); });
+ipcMain.on('page:face', (e, url) => { if (page(e) && url.startsWith('data:image/png')) { now.face = url; changed(); } });
+ipcMain.on('page:state', (e, text) => {
+  if (!page(e)) return;
+  const s = JSON.parse(text);
+  if (s.link) link(s.link);
+  if (s.refused) tray?.displayBalloon?.({ title: 'Avatar', content: L('Home Assistant ist gerade nicht erreichbar.', 'Home Assistant cannot be reached right now.'), iconType: 'info' });
+  for (const k of ['layouts', 'avatars', 'mics', 'pipelines']) if (s[k]) { now[k] = s[k]; menu(); changed(); }
+  if (s.avatar) { now.name = now.avatars.find(([i]) => i === s.avatar)?.[1] || 'Avatar'; menu(); changed(); }
+  if ('open' in s) {
+    if (s.open || now.open) shown(s.open);
+    if (s.open) {
+      if (LINUX) win.setShape(s.full ? [{ x: 0, y: 0, width: win.getBounds().width, height: win.getBounds().height }] : s.rects.map(([x, y, width, height]) => ({ x, y, width, height })));
+      else if (s.full) win.setIgnoreMouseEvents(false);
+    }
+  }
+  if (TEST) test(s);
+});
+
+// ---- Tray
+function menu() {
+  if (!tray) return;
+  const c = store.load();
+  const set = (p) => () => change(p);
+  const status = { up: L('Verbunden', 'Connected'), wait: L('Verbindet …', 'Connecting …'), offline: L('Home Assistant nicht erreichbar', 'Home Assistant not reachable'), missing: L('Avatar-Integration ab 0.4.0 fehlt', 'Avatar integration 0.4.0 missing'), error: L('Fehler bei der Verbindung', 'Connection error') }[now.link] || L('Anmelden …', 'Sign in …');
+  tray.setToolTip(`${now.name} · ${status}${c.quiet ? L(' · Meldungen pausiert', ' · messages paused') : ''}`);
+  tray.setImage(icon(now.link === 'up' && !c.quiet ? 'tray.png' : 'tray-off.png'));
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: L(`Mit ${now.name} sprechen`, `Talk to ${now.name}`), accelerator: (!LINUX && c.hotkey) || undefined, registerAccelerator: false, click: () => run('toggle') },
+    { label: L('Schreiben', 'Type'), accelerator: (!LINUX && c.hotkey_type) || undefined, registerAccelerator: false, click: () => run('type') },
+    { type: 'separator' },
+    { label: L('Ansicht', 'Appearance'), submenu: [['auto', L('Home Assistant entscheidet', 'Home Assistant decides')], ...now.layouts].flatMap(([k, n], i) => [...(i === 1 ? [{ type: 'separator' }] : []), { label: n, type: 'radio', checked: c.layout === k, click: set({ layout: k }) }]) },
+    { label: L('Meldungen pausieren', 'Pause messages'), type: 'checkbox', checked: c.quiet, click: set({ quiet: !c.quiet }) },
+    { type: 'separator' },
+    { label: status, enabled: now.link !== 'up' && now.link !== 'wait', click: () => settings() },
+    { label: L('Einstellungen …', 'Settings …'), click: () => settings() },
+    ...(update ? [{ label: L(`Version ${update} installieren`, `Install version ${update}`), click: () => { app.quitting = true; require('electron-updater').autoUpdater.quitAndInstall(true, true); } }] : []),
+    { label: L('Beenden', 'Quit'), click: () => { app.quitting = true; app.quit(); } },
+  ]));
+}
+
+// ---- Einstellungen
+function settings() {
+  if (prefs) { prefs.show(); return prefs.focus(); }
+  prefs = new BrowserWindow({ width: 720, height: 780, minWidth: 460, minHeight: 420, title: L('Avatar – Einstellungen', 'Avatar – Settings'), icon: icon('icon.png'), autoHideMenuBar: true, backgroundColor: '#15181d', webPreferences: { preload: path.join(__dirname, 'settings-preload.js'), sandbox: true, spellcheck: false } });
+  prefs.webContents.on('will-navigate', (e) => e.preventDefault());
+  prefs.loadFile('settings.html');
+  prefs.on('closed', () => { prefs = null; keys(); });
+}
+const snapshot = () => { const { login, ...c } = store.load(); return { config: c, signedIn: !!login, now, de, version: app.getVersion(), update, failed, linux: LINUX }; };
+const changed = () => prefs?.webContents.send('set:change', snapshot());
+const own = (e) => prefs && e.sender === prefs.webContents;
+function change(patch) {
+  const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => k in store.DEFAULTS && k !== 'url'));
+  const old = store.load().display;
+  store.save(clean);
+  if ('autostart' in clean) autostart();
+  if ('hotkey' in clean || 'hotkey_type' in clean) keys();
+  if (clean.display && clean.display !== old) load(); else send('config', pageConfig());
+  menu(); changed();
+}
+ipcMain.handle('set:get', (e) => (own(e) ? snapshot() : null));
+ipcMain.handle('set:save', (e, p) => { if (own(e)) change(p); });
+ipcMain.handle('set:keys', (e, on) => { if (own(e)) (on ? keys() : globalShortcut.unregisterAll()); });
+ipcMain.handle('set:run', (e, c) => { if (own(e) && ['toggle', 'type', 'test', 'close'].includes(c)) { if (c === 'test') send('test'); else run(c); } });
+ipcMain.handle('set:logout', async (e) => { if (!own(e)) return; await auth.logout(); win?.webContents.loadURL('about:blank').catch(() => {}); link('auth'); changed(); });
+ipcMain.handle('set:login', async (e, url) => {
+  if (!own(e) || busy) return;
+  busy = true; failed = ''; changed();
+  const before = store.load().url;
+  try {
+    const origin = await auth.probe(url);
+    await auth.login(origin, prefs);
+    // Die Mikrofon-Freigabe für http wird nur beim Start gelesen
+    if (origin !== before && origin.startsWith('http://')) { app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden').concat('--settings') }); app.quitting = true; return app.quit(); }
+    load();
+  } catch (err) { failed = err.message; } finally { busy = false; changed(); }
+});
+
+function keys() {
+  globalShortcut.unregisterAll();
+  const c = store.load(), bad = [];
+  for (const [k, what] of [[c.hotkey, 'toggle'], [c.hotkey_type, 'type']]) {
+    if (!k) continue;
+    let ok = false;
+    try { ok = globalShortcut.register(k, () => run(what)); } catch { /* unbekannte Taste */ }
+    if (!ok) bad.push(k);
+  }
+  now.keyError = bad.join(', ');
+  changed();
+}
+
+function autostart() {
+  if (!app.isPackaged) return;
+  const on = store.load().autostart;
+  if (!LINUX) return app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+  const dir = path.join(app.getPath('appData'), 'autostart'), f = path.join(dir, 'avatar-desktop.desktop');
+  if (!on) return fs.rmSync(f, { force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=Avatar\nExec="${process.env.APPIMAGE || process.execPath}" --hidden\nIcon=avatar-desktop\nX-GNOME-Autostart-enabled=true\n`);
+}
+
+function updates() {
+  // Unter Linux kann sich nur das AppImage selbst erneuern
+  if (!app.isPackaged || TEST || (LINUX && !process.env.APPIMAGE)) return;
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.on('update-downloaded', (i) => { update = i.version; menu(); changed(); });
+  autoUpdater.on('error', () => {});
+  const look = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(look, 20000);
+  setInterval(look, 12 * 3600 * 1000);
+}
+
+// Selbsttest beim Bauen: Meldung abwarten, Bild speichern, beenden
+let tested = false;
+function test(s) {
+  fs.appendFileSync(path.join(TEST, 'state.log'), JSON.stringify(s) + '\n');
+  if (!s.open || tested) return;
+  tested = true;
+  setTimeout(async () => {
+    const img = await win.webContents.capturePage();
+    fs.writeFileSync(path.join(TEST, 'avatar.png'), img.toPNG());
+    settings();
+    setTimeout(async () => {
+      fs.writeFileSync(path.join(TEST, 'settings.png'), (await prefs.webContents.capturePage()).toPNG());
+      fs.writeFileSync(path.join(TEST, 'result.json'), JSON.stringify({ visible: win.isVisible(), bounds: win.getBounds(), top: win.isAlwaysOnTop(), link: now.link, tray: !!tray, layouts: now.layouts.length, keyError: now.keyError, opaque: Math.max(...img.resize({ width: 8, height: 8 }).toBitmap().subarray(0, 4)) }));
+      if (!process.env.AVATAR_TEST_STAY) { app.quitting = true; app.quit(); }
+    }, 2500);
+  }, 8000);
+}
+
+app.on('second-instance', (_e, argv) => { const c = order(argv); if (c) run(c); else settings(); });
+app.on('window-all-closed', () => {});
+app.on('before-quit', () => { app.quitting = true; });
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.whenReady().then(() => {
+  de = app.getLocale().startsWith('de');
+  Menu.setApplicationMenu(null);
+  // Nur die Avatar-Seite darf das Mikrofon benutzen, sonst niemand irgendetwas
+  const may = (wc, perm, origin) => !!win && wc === win.webContents && mine(origin || '') && ['media', 'speaker-selection'].includes(perm);
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(may(wc, perm, d.requestingUrl) && !(d.mediaTypes || []).includes('video')));
+  session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => may(wc, perm, origin));
+  tray = new Tray(icon('tray-off.png'));
+  tray.on('click', () => run('toggle'));
+  menu(); keys(); autostart(); updates(); load();
+  powerMonitor.on('resume', () => setTimeout(() => (now.link === 'up' ? send('net') : load()), 3000));
+  if (!store.login() || process.argv.includes('--settings')) settings();
+  const c = order(process.argv);
+  if (c) setTimeout(() => run(c), 4000);
+});

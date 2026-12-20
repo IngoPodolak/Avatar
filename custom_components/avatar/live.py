@@ -35,11 +35,22 @@ MODELS = (
 # These models only know tools that wait for their result
 SEQUENTIAL = ("gemini-2.5", "gemini-3.1")
 MAX_SECONDS = 30 * 60
+END = "end_conversation"
+END_TOOL = {
+    "name": END,
+    "description": "Ends this conversation and hides the avatar. Call it when the person says "
+    "goodbye, thanks you without another request, or says that the conversation is over.",
+}
 LIVE_PROMPT = {
     "de": "Dies ist ein gesprochenes Live-Gespräch auf Deutsch. Sprich mit tiefer, ruhiger Stimme. "
-    "Fasse dich kurz. Bestätige eine Aktion erst, wenn das Werkzeug Erfolg gemeldet hat.",
+    "Fasse dich kurz. Bestätige eine Aktion erst, wenn das Werkzeug Erfolg gemeldet hat. "
+    "Verabschiedet sich die Person, bedankt sie sich ohne weiteren Wunsch oder sagt sie, dass das "
+    "Gespräch zu Ende ist, dann verabschiede dich in höchstens fünf Wörtern und rufe "
+    "end_conversation auf.",
     "en": "This is a live spoken conversation in English. Speak with a deep, calm voice. "
-    "Keep it short. Confirm an action only after the tool reported success.",
+    "Keep it short. Confirm an action only after the tool reported success. "
+    "If the person says goodbye, thanks you without another request or says the conversation is "
+    "over, say goodbye in at most five words and call end_conversation.",
 }
 
 
@@ -214,14 +225,14 @@ class LiveSession:
 
     def _tools(self, model: str) -> list[dict[str, Any]]:
         """Describe the tools of Home Assistant for Gemini."""
+        wait = {} if model.startswith(SEQUENTIAL) else {"behavior": "BLOCKING"}
+        declarations: list[dict[str, Any]] = [{**END_TOOL, **wait}]
         if not self.api or not self.api.tools:
-            return []
+            return [{"function_declarations": declarations}]
         from homeassistant.components.google_generative_ai_conversation import (  # noqa: PLC0415
             entity as google,
         )
 
-        wait = {} if model.startswith(SEQUENTIAL) else {"behavior": "BLOCKING"}
-        declarations = []
         for tool in self.api.tools:
             made = google._format_tool(tool, self.api.custom_serializer)  # noqa: SLF001
             for item in made.function_declarations or []:
@@ -332,6 +343,15 @@ class LiveSession:
             entity as google,
         )
 
+        if call.name == END:
+            self.send({"type": "bye"})
+            with contextlib.suppress(Exception):
+                await session.send_tool_response(
+                    function_responses=[
+                        {"id": call.id, "name": END, "response": {"result": "ok"}}
+                    ]
+                )
+            return
         self.send({"type": "tool", "name": call.name})
         try:
             assert self.api

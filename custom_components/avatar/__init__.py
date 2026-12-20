@@ -41,6 +41,7 @@ from .const import (
     MOODS,
     PANEL,
     URL_ASSETS,
+    URL_SCREEN,
     URL_STATIC,
 )
 from .converse import async_ask, persona, sentences
@@ -390,6 +391,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         ]
     )
     hass.http.register_view(AvatarUploadView())
+    hass.http.register_view(AvatarScreenView(version))
     for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene):
         websocket_api.async_register_command(hass, command)
 
@@ -782,6 +784,31 @@ def ws_scene(hass, connection, msg):
         connection.send_result(msg["id"], _manager(hass).build(data, msg["bell"]))
     except ServiceValidationError as err:
         connection.send_error(msg["id"], "not_found", str(err))
+
+
+class AvatarScreenView(HomeAssistantView):
+    """Page for the desktop app and the TV; it holds no data and needs their login."""
+
+    url = URL_SCREEN
+    name = "avatar:screen"
+    requires_auth = False
+
+    def __init__(self, version: str) -> None:
+        """Prepare the page."""
+        self._page = (
+            '<!doctype html><html lang="de"><meta charset="utf-8"><title>Avatar</title>'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            "<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}"
+            '#a{position:fixed;inset:0;--avatar-font:Roboto,"Segoe UI",system-ui,sans-serif}'
+            '</style><div id="a"></div>'
+            f'<script type="module" src="{URL_STATIC}/{version}/screen.js"></script></html>'
+        )
+
+    async def get(self, request: web.Request) -> web.Response:
+        """Return the page."""
+        return web.Response(
+            text=self._page, content_type="text/html", headers={"Cache-Control": "no-store"}
+        )
 
 
 class AvatarUploadView(HomeAssistantView):

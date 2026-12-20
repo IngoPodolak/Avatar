@@ -119,7 +119,7 @@ RULE = vol.Schema(
             vol.Optional("typed"): vol.In(("", "yes", "no")),
             vol.Optional("text_min"): COUNT,
             vol.Optional("text_max"): COUNT,
-            vol.Optional("screens"): [vol.In(("phone", "tablet", "large"))],
+            vol.Optional("screens"): [vol.In(("phone", "tablet", "large", "desktop", "tv"))],
             vol.Optional("after"): TIME,
             vol.Optional("before"): TIME,
             vol.Optional("groups"): [cv.string],
@@ -140,8 +140,11 @@ def _rule(key: str, de: str, en: str, layouts: list[str], **when: Any) -> dict[s
 
 
 RULES = [
+    # Over other programs or a film the avatar stays in a corner
+    _rule("apps", "Meldung am PC oder Fernseher", "Message on a PC or TV",
+          ["corner", "notice"], kind="message", screens=["desktop", "tv"]),
     _rule("typed_large", "Textansicht, großer Bildschirm", "Text view, large screen",
-          ["sidebar"], kind="talk", typed="yes", screens=["large"]),
+          ["sidebar"], kind="talk", typed="yes", screens=["large", "desktop"]),
     _rule("typed", "Textansicht", "Text view", ["popup"], kind="talk", typed="yes"),
     _rule("devices", "Antwort mit Geräten", "Answer with devices", ["controls"],
           devices="yes"),

@@ -71,6 +71,7 @@ suggestions:
 | `show_suggestions` | `false` | Fragen zum Antippen einblenden (nicht bei `voice_view: avatar`) |
 | `suggestions` | mitgelieferte | eigene Fragen zum Antippen |
 | `follow_up` | `true` | nach einer Rückfrage weiter zuhören |
+| `goodbye` | `true` | schließt sich, wenn du dich bedankst, verabschiedest oder das Gespräch beendest |
 | `blur` | `true` | Glas-Unschärfe; ausschalten macht schwache Geräte schneller |
 
 Das Mikrofon geben Browser nur über eine sichere Adresse (https) frei. Schreiben klappt immer. Der Assistent darf nur Geräte steuern, die du unter **Einstellungen → Sprachassistenten → Freigeben** freigegeben hast.
@@ -92,6 +93,22 @@ data:
 ```
 
 Ein Tippen auf eine Taste löst das Ereignis `avatar_event` mit `type: button` und der `id` aus.
+
+### Auf dem PC (Windows und Linux)
+
+Die App sitzt als Symbol im Tray und blendet den Avatar über allen Programmen ein, ohne Browser. Klicks neben der Figur gehen ganz normal an das Programm darunter.
+
+1. Unter [Releases](../../releases/latest) die Datei für dein System laden: `.exe` für Windows, `.deb` für Ubuntu, Debian und Mint, `.AppImage` für andere Linux-Systeme.
+2. App starten, Adresse von Home Assistant eintragen und wie gewohnt anmelden.
+3. Klick auf das Symbol oder **Strg + Alt + A** startet ein Gespräch. Meldungen aus Automationen kommen mit `display: pc` an; den Namen änderst du in den Einstellungen.
+
+Die **Ansicht** ist fest wählbar oder dynamisch: Bei „Home Assistant entscheidet“ gelten die Regeln aus dem Avatar Studio, dort gibt es dafür die Bildschirmarten **PC-App** und **Fernseher**. Für `http` im Heimnetz gibt die App das Mikrofon selbst frei.
+
+Windows warnt beim ersten Start vor einem unbekannten Herausgeber, weil die App nicht kostenpflichtig signiert ist: **Weitere Informationen → Trotzdem ausführen**. Die Windows-App und das AppImage erneuern sich selbst. GNOME zeigt Tray-Symbole nur mit der Erweiterung *AppIndicator* (bei Ubuntu dabei). Unter Wayland legst du die Taste in den Systemeinstellungen mit dem Befehl `avatar-desktop --talk` an.
+
+### Auf dem Fernseher
+
+Der [HA Shield TV Launcher](https://github.com/IngoPodolak/HA-Shield-TV-Launcher) zeigt den Avatar über jeder App. Einschalten und Ansicht wählen: *Einstellungen → Avatar*.
 
 ### Wo ist die Klingel?
 

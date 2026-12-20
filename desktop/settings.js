@@ -1,0 +1,77 @@
+/* global app */
+let S, recording;
+const $ = (s) => document.querySelector(s);
+const L = (a, b) => (S.de ? a : b);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== false)); return e; };
+const row = (title, hint, input) => el('label', {}, el('span', {}, title, hint ? el('small', {}, hint) : null), input);
+const save = (k, v) => app.save({ [k]: v });
+const pick = (k, list, hint, title) => {
+  const s = el('select', { onchange: () => save(k, s.value) }, ...list.map(([v, n]) => el('option', { value: v, selected: String(v) === String(S.config[k]) }, n)));
+  return row(title, hint, s);
+};
+const check = (k, title, hint) => { const i = el('input', { type: 'checkbox', checked: !!S.config[k], onchange: () => save(k, i.checked) }); return row(title, hint, i); };
+const range = (k, title, min, max, step) => {
+  const v = el('small', {}, S.config[k] + ' %');
+  const i = el('input', { type: 'range', min, max, step, value: S.config[k], oninput: () => { v.textContent = i.value + ' %'; }, onchange: () => save(k, Number(i.value)) });
+  return el('label', {}, el('span', {}, title, v), i);
+};
+const NAMES = { CommandOrControl: ['Strg', 'Ctrl'], Alt: ['Alt', 'Alt'], Shift: ['Umschalt', 'Shift'], Super: ['Win', 'Win'], Space: ['Leertaste', 'Space'] };
+const nice = (k) => (k ? k.split('+').map((p) => NAMES[p]?.[S.de ? 0 : 1] || p).join(' + ') : L('Keine', 'None'));
+function keyField(k, title) {
+  const b = el('button', { className: 'k', textContent: nice(S.config[k]) });
+  const end = () => { recording = null; b.classList.remove('on'); removeEventListener('keydown', down, true); app.keys(true); };
+  const down = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === 'Escape') { end(); b.textContent = nice(S.config[k]); return; }
+    if (e.key === 'Backspace' || e.key === 'Delete') { end(); return save(k, ''); }
+    const mods = [e.ctrlKey && 'CommandOrControl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
+    const m = /^Key([A-Z])$|^Digit(\d)$|^(F\d{1,2})$/.exec(e.code), key = m ? m[1] || m[2] || m[3] : e.code === 'Space' ? 'Space' : '';
+    b.textContent = nice([...mods, key].filter(Boolean).join('+')) + (key ? '' : ' + …');
+    if (key && (mods.length || m?.[3])) { end(); save(k, [...mods, key].join('+')); }
+  };
+  b.onclick = (e) => { e.preventDefault(); if (recording) return; recording = k; b.classList.add('on'); b.textContent = L('Tasten drücken … (Entf = keine)', 'Press keys … (Del = none)'); app.keys(false); addEventListener('keydown', down, true); };
+  return row(title, null, b);
+}
+const ERR = () => ({
+  empty: L('Bitte die Adresse eintragen.', 'Please enter the address.'),
+  unreachable: L('Unter dieser Adresse antwortet Home Assistant nicht.', 'Home Assistant does not answer at this address.'),
+  missing: L('Home Assistant antwortet, aber die Integration „Avatar“ fehlt oder ist älter als 0.4.0.', 'Home Assistant answers, but the “Avatar” integration is missing or older than 0.4.0.'),
+  cancelled: L('Die Anmeldung wurde abgebrochen.', 'Sign-in was cancelled.'),
+});
+function draw() {
+  const c = S.config, n = S.now, up = n.link === 'up', keep = document.activeElement?.id === 'url' ? $('#url').value : null;
+  const state = { up: L('Verbunden mit ', 'Connected to ') + c.url.replace(/^https?:\/\//, ''), wait: L('Verbindet …', 'Connecting …'), offline: L('Home Assistant ist nicht erreichbar, neuer Versuch läuft', 'Home Assistant is not reachable, retrying'), missing: ERR().missing }[n.link] || L('Noch nicht angemeldet', 'Not signed in yet');
+  const url = el('input', { id: 'url', value: keep ?? c.url, placeholder: 'homeassistant.local', spellcheck: false, onkeydown: (e) => e.key === 'Enter' && go() });
+  const go = () => { const v = url.value; $('#go').disabled = true; app.login(v); };
+  $('#m').replaceChildren(
+    el('header', {}, n.face ? el('img', { src: n.face, alt: '' }) : el('i'), el('div', {}, el('h1', {}, n.name), el('p', { className: up ? 'ok' : 'bad' }, state))),
+    el('section', {}, el('h2', {}, 'Home Assistant'),
+      el('div', { className: 'url' }, url, el('button', { id: 'go', className: S.signedIn ? '' : 'p', onclick: go }, S.signedIn ? L('Neu anmelden', 'Sign in again') : L('Anmelden', 'Sign in'))),
+      S.failed ? el('p', { className: 'err', role: 'alert' }, ERR()[S.failed] || S.failed) : null,
+      S.signedIn ? null : el('p', { className: 'h' }, L('Es öffnet sich die normale Anmeldeseite von Home Assistant. Danach bleibt die App verbunden.', 'The normal Home Assistant sign-in page opens. The app stays connected afterwards.')),
+      S.signedIn ? el('div', { className: 'r' }, el('button', { onclick: () => app.logout() }, L('Abmelden', 'Sign out')), el('button', { disabled: !up, onclick: () => app.run('test') }, L('Testmeldung zeigen', 'Show test message')), el('button', { className: 'p', disabled: !up, onclick: () => app.run('toggle') }, L('Sprechen', 'Talk'))) : null),
+    S.signedIn && el('section', {}, el('h2', {}, L('Anzeige', 'Display')),
+      (() => { const i = el('input', { value: c.display, spellcheck: false, onchange: () => i.value.trim() && save('display', i.value.trim()) }); return row(L('Name des Bildschirms', 'Display name'), L('Damit sprechen Automationen diesen PC an', 'Automations address this PC with it'), i); })(),
+      pick('layout', [['auto', L('Home Assistant entscheidet', 'Home Assistant decides')], ...n.layouts], L('Dynamisch nach den Regeln im Avatar Studio oder fest', 'Dynamic by the rules in Avatar Studio, or fixed'), L('Ansicht', 'Appearance')),
+      pick('voice_view', [['avatar', L('Nur den Avatar', 'Only the avatar')], ['text', L('Avatar mit Text und Reglern', 'Avatar with text and controls')]], null, L('Beim Sprechen zeigen', 'Show while talking')),
+      pick('look', [['dark', L('Dunkel', 'Dark')], ['light', L('Hell', 'Light')]], null, L('Aussehen', 'Look')),
+      pick('screen', [['mouse', L('Wo gerade die Maus ist', 'Where the mouse is')], ['main', L('Hauptbildschirm', 'Main monitor')]], null, L('Monitor', 'Monitor')),
+      range('zoom', L('Größe', 'Size'), 60, 160, 10), range('volume', L('Lautstärke', 'Volume'), 0, 100, 5),
+      check('quiet', L('Meldungen pausieren', 'Pause messages'), L('Gespräche gehen weiterhin', 'Conversations still work'))),
+    S.signedIn && el('section', {}, el('h2', {}, L('Gespräch', 'Conversation')),
+      pick('talk', [['normal', L('Normal (Frage, dann Antwort)', 'Normal (question, then answer)')], ['live', L('Gemini Live (freies Gespräch)', 'Gemini Live (free conversation)')]], null, L('Gesprächsart', 'Conversation type')),
+      pick('pipeline', [['', L('Bevorzugter Assistent', 'Preferred assistant')], ...n.pipelines], null, L('Assistent', 'Assistant')),
+      c.talk === 'live' ? check('barge_in', L('Dazwischenreden erlauben', 'Allow interrupting'), L('Ausschalten, falls er sich selbst hört', 'Turn off if it hears itself')) : pick('voice', [['avatar', L('Stimme des Avatars', 'Avatar voice')], ['assistant', L('Stimme des Assistenten', 'Assistant voice')], ['none', L('Stumm', 'Silent')]], null, L('Stimme', 'Voice')),
+      pick('mic', [['', L('Standard', 'Default')], ...n.mics], null, L('Mikrofon', 'Microphone'))),
+    el('section', {}, el('h2', {}, 'PC'),
+      keyField('hotkey', L('Taste zum Sprechen', 'Key to talk')), keyField('hotkey_type', L('Taste zum Schreiben', 'Key to type')),
+      n.keyError ? el('p', { className: 'err' }, L('Schon von einem anderen Programm belegt: ', 'Already used by another program: ') + nice(n.keyError)) : null,
+      S.linux ? el('p', { className: 'h' }, L('Unter Wayland lege die Taste in den Systemeinstellungen an, Befehl: avatar-desktop --talk', 'On Wayland, set the key in your system settings, command: avatar-desktop --talk')) : null,
+      check('autostart', L('Mit dem PC starten', 'Start with the PC')),
+      el('p', { className: 'h' }, 'Version ' + S.version + (S.update ? L(' · Update bereit: ', ' · update ready: ') + S.update : ''))),
+  );
+  for (const x of [...$('#m').childNodes]) if (x.nodeType === 3) x.remove();
+  if (keep != null) { url.focus(); }
+}
+app.get().then((s) => { S = s; document.documentElement.lang = s.de ? 'de' : 'en'; draw(); });
+app.onChange((s) => { S = s; if (!recording) draw(); });

@@ -1,0 +1,96 @@
+# Neue Version in manifest.json: PC-App bauen, ausprobieren und alles zusammen veröffentlichen
+name: Release
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["desktop/**"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release-${{ github.ref }}
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      fresh: ${{ steps.v.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(python3 -c "import json;print(json.load(open('custom_components/avatar/manifest.json'))['version'])")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then echo "fresh=no" >> "$GITHUB_OUTPUT"; else echo "fresh=yes" >> "$GITHUB_OUTPUT"; fi
+  desktop:
+    needs: version
+    if: needs.version.outputs.fresh == 'yes' || github.event_name != 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm version --no-git-tag-version --allow-same-version ${{ needs.version.outputs.version }}
+      - run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Ausprobieren (Windows)
+        if: runner.os == 'Windows'
+        run: node test/fake.js test/out dist/win-unpacked/Avatar.exe --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --lang=de
+      - name: Ausprobieren (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1600x900x24" node test/fake.js test/out dist/linux-unpacked/avatar-desktop --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --lang=de
+      - name: Installieren (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process -Wait (Get-Item dist/Avatar-Setup-*.exe).FullName -ArgumentList '/S'
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Avatar.exe | Select-Object -First 1 -ExpandProperty FullName
+          if (-not (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Avatar.exe)) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-${{ runner.os }}
+          path: |
+            desktop/test/out/*.png
+            desktop/test/out/*.log
+            desktop/test/out/result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ runner.os }}
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.exe.blockmap
+            desktop/dist/*.AppImage
+            desktop/dist/*.deb
+            desktop/dist/latest*.yml
+  release:
+    needs: [version, desktop]
+    if: needs.version.outputs.fresh == 'yes' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-*
+          merge-multiple: true
+          path: files
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          V=${{ needs.version.outputs.version }}
+          gh release create "v$V" files/* --target "$GITHUB_SHA" --title "$V" --notes "**Home Assistant:** Update über den Marketplace.
+
+          **PC:** \`Avatar-Setup-$V.exe\` für Windows, \`.deb\` für Ubuntu, Debian und Mint, \`.AppImage\` für andere Linux-Systeme. [Anleitung](https://github.com/${{ github.repository }}/blob/main/README.de.md#auf-dem-pc-windows-und-linux)"

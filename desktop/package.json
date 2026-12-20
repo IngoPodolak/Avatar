@@ -1,0 +1,69 @@
+{
+  "name": "avatar-desktop",
+  "productName": "Avatar",
+  "version": "0.4.0",
+  "description": "Avatar für Home Assistant auf dem PC",
+  "homepage": "https://github.com/IngoPodolak/Avatar",
+  "author": {
+    "name": "IngoPodolak",
+    "email": "noreply@github.com"
+  },
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "ws": "^8.23.4"
+  },
+  "build": {
+    "appId": "io.github.ingopodolak.avatar",
+    "files": [
+      "*.js",
+      "*.html",
+      "icons/**"
+    ],
+    "directories": {
+      "buildResources": "icons"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "IngoPodolak",
+      "repo": "Avatar"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icons/icon.png",
+      "artifactName": "Avatar-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "icons/icon.png",
+      "category": "Utility",
+      "executableName": "avatar-desktop",
+      "artifactName": "Avatar-${version}-linux.${ext}"
+    }
+  }
+}

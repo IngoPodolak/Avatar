@@ -3,6 +3,7 @@
 DOMAIN = "avatar"
 EVENT = "avatar_event"
 URL_STATIC = "/avatar_static"
+URL_SCREEN = "/avatar/screen"
 URL_ASSETS = "/avatar_assets"
 ASSET_DIR = "avatar"
 PANEL = "avatar-studio"
