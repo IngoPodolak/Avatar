@@ -140,13 +140,9 @@ def _rule(key: str, de: str, en: str, layouts: list[str], **when: Any) -> dict[s
 
 
 RULES = [
-    _rule("long_large", "Längeres Gespräch, großer Bildschirm",
-          "Longer conversation, large screen", ["sidebar"],
-          kind="talk", turns=2, screens=["large"]),
-    _rule("long", "Längeres Gespräch", "Longer conversation", ["popup"],
-          kind="talk", turns=2),
-    _rule("typed", "Es wird getippt", "Someone is typing", ["popup"],
-          kind="talk", typed="yes"),
+    _rule("typed_large", "Textansicht, großer Bildschirm", "Text view, large screen",
+          ["sidebar"], kind="talk", typed="yes", screens=["large"]),
+    _rule("typed", "Textansicht", "Text view", ["popup"], kind="talk", typed="yes"),
     _rule("devices", "Antwort mit Geräten", "Answer with devices", ["controls"],
           devices="yes"),
     _rule("party", "Anlässe und Feste", "Occasions", ["full"],
@@ -158,6 +154,8 @@ RULES = [
     _rule("short", "Kurze Meldung", "Short message", ["island"],
           kind="message", text_max=70),
     _rule("message", "Längere Meldung", "Longer message", ["notice"], kind="message"),
+    _rule("long", "Längeres Gespräch", "Longer conversation", ["bubble"],
+          kind="talk", turns=2),
     _rule("talk_phone", "Gespräch am Handy", "Conversation on a phone", ["bubble"],
           kind="talk", screens=["phone"]),
     _rule("talk", "Kurzes Gespräch", "Short conversation", ["capsule"], kind="talk"),

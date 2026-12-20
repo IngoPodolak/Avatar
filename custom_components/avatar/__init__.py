@@ -473,6 +473,7 @@ LIVE = {
     vol.Optional("avatar", default=""): str,
     vol.Optional("voice", default=""): vol.Match(r"^[A-Za-z]{0,30}$"),
     vol.Optional("model", default=""): vol.Match(r"^[a-z0-9.\-]{0,80}$"),
+    vol.Optional("history", default=""): vol.All(str, vol.Length(max=4000)),
 }
 
 
@@ -492,6 +493,7 @@ def _live_session(hass, connection, msg, send) -> LiveSession:
         model=msg["model"],
         persona=prompt.replace("{name}", localize(avatar["name"], manager.language)),
         language=manager.language,
+        history=msg["history"],
     )
 
 

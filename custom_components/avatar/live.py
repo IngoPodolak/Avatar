@@ -103,8 +103,10 @@ class LiveSession:
         model: str,
         persona: str,
         language: str,
+        history: str = "",
     ) -> None:
         """Initialize."""
+        self.history = history
         self.hass, self.send, self.context = hass, send, context
         self.pipeline, self.voice, self.model = pipeline, voice, model
         self.persona, self.language = persona, language
@@ -185,6 +187,8 @@ class LiveSession:
             conversation.async_get_chat_log(self.hass, session) as chat_log,
         ):
             extra = f"{self.persona}\n{LIVE_PROMPT.get(self.language, LIVE_PROMPT['en'])}"
+            if self.history:
+                extra += f"\nSo far in this conversation:\n{self.history}"
             try:
                 await chat_log.async_provide_llm_data(
                     user_input.as_llm_context(GOOGLE),

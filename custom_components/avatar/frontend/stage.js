@@ -1,5 +1,5 @@
 // Bühne: verbindet Engine, Stimme, Untertitel und Knöpfe. Wird von Karte und Studio genutzt.
-import{Butler as Engine}from'./engine.js';import{align,silent}from'./voice.js';
+import{Butler as Engine}from'./engine.js';import{align,silent}from'./voice.js';import{wake,rest,ready}from'./awake.js';
 const BASE=new URL('./',import.meta.url).href,Q=new URL(import.meta.url).search;
 export const BACKGROUNDS={slate:['#5b666d','#14181b'],night:['#12262f','#03070a'],black:['#23272b','#050607'],cold:['#7d95a3','#1c272f'],warm:['#5a3626','#140b08'],gold:['#5b4630','#15100b'],garden:['#4f5c44','#11160e'],spooky:['#3a2050','#0a0610'],red:['#7c2f24','#230a07'],light:['#d9d4c8','#a9a395']};
 const LEAD={knock:1.25,yawn:.9,tie:.5};
@@ -28,12 +28,12 @@ export class Stage{
  async live(msg,d,clock){const id=++this.run;this.hush();const ok=await this.dressUp({keep:true,...msg},true);if(id!=this.run||!ok)return;this.buttons([]);this.cap.classList.remove('on');this.en.rest='n';this.en.gaze=null;this.en.speak(d,clock)}
  buttons(list){if(this.o.onButtons)return this.o.onButtons(list);this.btn.replaceChildren(...list.map(b=>{const e=document.createElement('button');e.textContent=b.label;e.onclick=ev=>{ev.stopPropagation();this.o.onButton?.(b)};return e}));this.cap.classList.toggle('up',!!list.length||!!this.o.capUp)}
  // spielt eine Situation ab; löst auf, wenn fertig gesprochen ist ('done') oder etwas anderes kam ('cut')
- async play(msg){const id=++this.run;this.hush();this.cap.classList.remove('on');this.buttons([]);const[snd]=await Promise.all([this.sound(msg),this.boot()]);if(id!=this.run)return'cut';const ok=await this.dressUp(msg);if(id!=this.run||!ok)return'cut';
+ async play(msg){const id=++this.run;this.hush();this.cap.classList.remove('on');this.buttons([]);if(!this.up&&msg.speech){this.up=true;wake()}const[snd]=await Promise.all([this.sound(msg),this.boot()]);if(id!=this.run)return'cut';const ok=await this.dressUp(msg);if(snd.src)await ready();if(id!=this.run||!ok)return'cut';
   const lead=snd.clip?0:LEAD[msg.scene.gesture]||.25,T=snd.t,sh=x=>x.map(a=>typeof a[1]=='number'?[a[0]+lead,a[1]+lead,a[2]]:[a[0]+lead,a[1]]),d={p:sh(T.p),w:sh(T.w),m:T.m.map(([a,b])=>[a+lead,b]),d:T.d+lead};
   let t0=performance.now(),au=null,st=0,mute=!snd.src;const now=()=>(performance.now()-t0)/1000,clock=()=>{if(mute||!au)return now();if(!st)return Math.min(lead,now());if(au.ended){return Math.max(d.d,now()-st)}return lead+au.currentTime/(snd.rate||1)};
   if(snd.src){au=this.au=new Audio(snd.src);au.volume=this.o.volume??1;if(snd.rate&&snd.rate!=1){au.preservesPitch=false;au.defaultPlaybackRate=au.playbackRate=snd.rate}const go=()=>{if(id!=this.run)return;au.play().then(()=>{st=1e-3}).catch(()=>{if(id==this.run){mute=true;this.o.onMuted?.()}})};au.onended=()=>{st=now()-d.d};lead?setTimeout(go,lead*1000):go()}
   this.en.rest='n';this.en.gaze=null;this.en.speak(d,clock);this.o.onWords?.(d.w);const ws=[],rows=[];let row;d.w.forEach(([t,w])=>{if(!row){row=document.createElement('div');rows.push([t,row])}const e=document.createElement('i');e.textContent=w;row.append(e,' ');ws.push([t,e]);if(/[.!?:]$/.test(w)&&row.textContent.length>16||row.textContent.length>70&&/,$/.test(w))row=null});this.cap.replaceChildren();if(ws.length&&this.o.captions!==false)this.cap.classList.add('on');if(msg.scene.buttons?.length)this.buttons(msg.scene.buttons);
   return new Promise(res=>{let cur;const tick=()=>{if(id!=this.run){if(snd.blob)URL.revokeObjectURL(snd.src);return res('cut')}const t=clock();this.o.onTime?.(t);let q;for(const[a,e]of rows)if(t>=a-.12)q=e;if(q&&q!=cur){cur=q;this.cap.replaceChildren(q)}for(const[a,e]of ws)if(t>=a-.06)e.classList.add('on');if(t<d.d+.35||now()<(T.d<3?2.5:0))return setTimeout(tick,33);if(snd.blob)URL.revokeObjectURL(snd.src);setTimeout(()=>id==this.run&&this.cap.classList.remove('on'),900);res('done')};tick()})}
- stop(){this.run++;this.hush();this.loop(false);this.cap.classList.remove('on');this.buttons([]);this.cv.classList.remove('on')}
+ stop(){if(this.up){this.up=false;rest()}this.run++;this.hush();this.loop(false);this.cap.classList.remove('on');this.buttons([]);this.cv.classList.remove('on')}
  destroy(){this.stop();this.ro.disconnect();this.en?.r.dispose();this.en?.r.forceContextLoss?.()}
 }
