@@ -1,7 +1,7 @@
 {
   "name": "avatar-desktop",
   "productName": "Avatar",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Avatar für Home Assistant auf dem PC",
   "homepage": "https://github.com/IngoPodolak/Avatar",
   "author": {

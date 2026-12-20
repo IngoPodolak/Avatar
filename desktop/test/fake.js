@@ -20,7 +20,7 @@ const srv = http.createServer((q, r) => {
     clearTimeout(t);
     for (const f of ['page.log', 'state.log', 'result.json']) if (fs.existsSync(`${out}/${f}`)) console.log(f + '\n' + fs.readFileSync(`${out}/${f}`, 'utf8'));
     const r = fs.existsSync(out + '/result.json') && JSON.parse(fs.readFileSync(out + '/result.json'));
-    process.exit(r && r.visible && r.link === 'up' && r.tray ? 0 : 1);
+    process.exit(r && r.visible && r.link === 'up' && r.tray && (r.typed ?? 'ha') === 'ha' ? 0 : 1);
   });
 });
 new WebSocketServer({ server: srv, path: '/api/websocket' }).on('connection', (s) => {

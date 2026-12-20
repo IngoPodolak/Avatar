@@ -1,5 +1,5 @@
 /* global app */
-let S, recording;
+let S, recording, draft, waiting = false;
 const $ = (s) => document.querySelector(s);
 const L = (a, b) => (S.de ? a : b);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null && k !== false)); return e; };
@@ -39,14 +39,14 @@ const ERR = () => ({
   cancelled: L('Die Anmeldung wurde abgebrochen.', 'Sign-in was cancelled.'),
 });
 function draw() {
-  const c = S.config, n = S.now, up = n.link === 'up', keep = document.activeElement?.id === 'url' ? $('#url').value : null;
+  const c = S.config, n = S.now, up = n.link === 'up', active = document.activeElement?.id === 'url', caret = active ? $('#url').selectionStart : 0;
   const state = { up: L('Verbunden mit ', 'Connected to ') + c.url.replace(/^https?:\/\//, ''), wait: L('Verbindet …', 'Connecting …'), offline: L('Home Assistant ist nicht erreichbar, neuer Versuch läuft', 'Home Assistant is not reachable, retrying'), missing: ERR().missing }[n.link] || L('Noch nicht angemeldet', 'Not signed in yet');
-  const url = el('input', { id: 'url', value: keep ?? c.url, placeholder: 'homeassistant.local', spellcheck: false, onkeydown: (e) => e.key === 'Enter' && go() });
-  const go = () => { const v = url.value; $('#go').disabled = true; app.login(v); };
+  const url = el('input', { id: 'url', value: draft ?? c.url, placeholder: 'homeassistant.local', spellcheck: false, oninput: () => { draft = url.value; }, onkeydown: (e) => { if (e.key === 'Enter') go(); } });
+  const go = () => { if (waiting) return; waiting = true; S.failed = ''; draft = url.value; draw(); app.login(draft).finally(() => { waiting = false; if (S.signedIn) draft = undefined; draw(); }); };
   $('#m').replaceChildren(
     el('header', {}, n.face ? el('img', { src: n.face, alt: '' }) : el('i'), el('div', {}, el('h1', {}, n.name), el('p', { className: up ? 'ok' : 'bad' }, state))),
     el('section', {}, el('h2', {}, 'Home Assistant'),
-      el('div', { className: 'url' }, url, el('button', { id: 'go', className: S.signedIn ? '' : 'p', onclick: go }, S.signedIn ? L('Neu anmelden', 'Sign in again') : L('Anmelden', 'Sign in'))),
+      el('div', { className: 'url' }, url, el('button', { id: 'go', className: S.signedIn ? '' : 'p', disabled: waiting, onclick: go }, waiting ? L('Einen Moment …', 'One moment …') : S.signedIn ? L('Neu anmelden', 'Sign in again') : L('Anmelden', 'Sign in'))),
       S.failed ? el('p', { className: 'err', role: 'alert' }, ERR()[S.failed] || S.failed) : null,
       S.signedIn ? null : el('p', { className: 'h' }, L('Es öffnet sich die normale Anmeldeseite von Home Assistant. Danach bleibt die App verbunden.', 'The normal Home Assistant sign-in page opens. The app stays connected afterwards.')),
       S.signedIn ? el('div', { className: 'r' }, el('button', { onclick: () => app.logout() }, L('Abmelden', 'Sign out')), el('button', { disabled: !up, onclick: () => app.run('test') }, L('Testmeldung zeigen', 'Show test message')), el('button', { className: 'p', disabled: !up, onclick: () => app.run('toggle') }, L('Sprechen', 'Talk'))) : null),
@@ -71,7 +71,7 @@ function draw() {
       el('p', { className: 'h' }, 'Version ' + S.version + (S.update ? L(' · Update bereit: ', ' · update ready: ') + S.update : ''))),
   );
   for (const x of [...$('#m').childNodes]) if (x.nodeType === 3) x.remove();
-  if (keep != null) { url.focus(); }
+  if (active) { url.focus(); url.setSelectionRange(caret, caret); }
 }
 app.get().then((s) => { S = s; document.documentElement.lang = s.de ? 'de' : 'en'; draw(); });
 app.onChange((s) => { S = s; if (!recording) draw(); });

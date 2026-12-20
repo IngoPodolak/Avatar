@@ -225,8 +225,15 @@ function test(s) {
     fs.writeFileSync(path.join(TEST, 'avatar.png'), img.toPNG());
     settings();
     setTimeout(async () => {
+      // echte Tastendrücke: kommt im Adressfeld etwas an?
+      const js = (c) => prefs.webContents.executeJavaScript(c);
+      prefs.focus();
+      await js("document.querySelector('#url').focus();document.querySelector('#url').select()");
+      for (const keyCode of ['h', 'a']) for (const type of ['keyDown', 'char', 'keyUp']) prefs.webContents.sendInputEvent({ type, keyCode });
+      await new Promise((r) => setTimeout(r, 800));
+      const typed = await js("document.querySelector('#url').value");
       fs.writeFileSync(path.join(TEST, 'settings.png'), (await prefs.webContents.capturePage()).toPNG());
-      fs.writeFileSync(path.join(TEST, 'result.json'), JSON.stringify({ visible: win.isVisible(), bounds: win.getBounds(), top: win.isAlwaysOnTop(), link: now.link, tray: !!tray, layouts: now.layouts.length, keyError: now.keyError, opaque: Math.max(...img.resize({ width: 8, height: 8 }).toBitmap().subarray(0, 4)) }));
+      fs.writeFileSync(path.join(TEST, 'result.json'), JSON.stringify({ visible: win.isVisible(), bounds: win.getBounds(), top: win.isAlwaysOnTop(), link: now.link, tray: !!tray, layouts: now.layouts.length, keyError: now.keyError, typed, opaque: Math.max(...img.resize({ width: 8, height: 8 }).toBitmap().subarray(0, 4)) }));
       if (!process.env.AVATAR_TEST_STAY) { app.quitting = true; app.quit(); }
     }, 2500);
   }, 8000);
