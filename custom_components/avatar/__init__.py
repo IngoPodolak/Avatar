@@ -232,7 +232,8 @@ class AvatarManager:
         names = {slugify(d) for d in displays or []}
         count = 0
         for name, forward in list(self.displays.values()):
-            if not names or slugify(name) in names:
+            # The studio's own test view only reacts when it is named
+            if slugify(name) in names or (not names and name != "studio_test"):
                 forward(message)
                 count += 1
         return count

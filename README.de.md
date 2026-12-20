@@ -48,7 +48,7 @@ display: haustuer
 
 ### Testen
 
-Im Avatar Studio zeigt **Im Vollbild testen** die ausgewählte Situation sofort so, wie sie am Bildschirm erscheint, ganz ohne Karte. **Auf Bildschirm zeigen** schickt sie an alle Bildschirme, auf denen gerade ein Dashboard mit der Karte offen ist. Antippen schließt den Avatar.
+Im Avatar Studio zeigt **Im Vollbild testen** die ausgewählte Situation sofort so, wie sie am Bildschirm erscheint, ganz ohne Karte. Der Knopf daneben, **Auf Bildschirm zeigen**, schickt sie an alle Bildschirme, auf denen gerade ein Dashboard mit der Karte offen ist. Antippen schließt den Avatar.
 
 ### Ton
 
