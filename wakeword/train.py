@@ -17,7 +17,10 @@ cfg.update({
 cfg["background_paths_duplication_rate"] = [1] * len(cfg["background_paths"])
 yaml.safe_dump(cfg, open("model.yaml", "w"))
 for step in ("--generate_clips", "--augment_clips", "--train_model"):
-    subprocess.run([sys.executable, "openwakeword/openwakeword/train.py", "--training_config", "model.yaml", step], check=True)
+    # Training schreibt zuerst das ONNX-Modell; scheitert nur die Umwandlung nach TFLite, machen wir unten weiter
+    r = subprocess.run([sys.executable, "openwakeword/openwakeword/train.py", "--training_config", "model.yaml", step])
+    if r.returncode and not (step == "--train_model" and os.path.exists(f"model/{name}.onnx")):
+        sys.exit(r.returncode)
 
 os.makedirs("out", exist_ok=True)
 onnx = f"model/{name}.onnx"

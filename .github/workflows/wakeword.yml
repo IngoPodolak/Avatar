@@ -27,6 +27,11 @@ jobs:
       - name: Training
         run: python wakeword/train.py "${{ inputs.phrase }}" "${{ inputs.name }}" "${{ inputs.samples }}" "${{ inputs.steps }}"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: wakeword-${{ inputs.name }}
-          path: out/
+          path: |
+            out/
+            model/*.onnx
+            model/*.tflite
+          if-no-files-found: ignore
