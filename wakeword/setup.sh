@@ -2,7 +2,7 @@
 # Werkzeuge für das Training eines openWakeWord-Modells (nach dem Beispiel-Notebook von openWakeWord)
 set -e
 sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libsndfile1
-git clone -q https://github.com/rhasspy/piper-sample-generator
+git clone -q --depth 1 --branch v2.0.0 https://github.com/rhasspy/piper-sample-generator
 wget -q -O piper-sample-generator/models/en_US-libritts_r-medium.pt https://github.com/rhasspy/piper-sample-generator/releases/download/v2.0.0/en_US-libritts_r-medium.pt
 git clone -q https://github.com/dscripka/openwakeword
 pip install -q --upgrade pip
