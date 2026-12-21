@@ -7,13 +7,14 @@ cfg.update({
     "target_phrase": [phrase], "model_name": name,
     "n_samples": samples, "n_samples_val": max(500, samples // 4), "steps": steps,
     "target_accuracy": 0.7, "target_recall": 0.5,
-    "background_paths": ["./audioset_16k", "./fma"], "background_paths_duplication_rate": [1, 1],
+    "background_paths": [p for p in ["./audioset_16k", "./fma"] if os.path.isdir(p)],
     "false_positive_validation_data_path": "validation_set_features.npy",
     "feature_data_files": {"ACAV100M_sample": "openwakeword_features_ACAV100M_2000_hrs_16bit.npy"},
     "rir_paths": ["./mit_rirs"],
     "piper_sample_generator_path": "./piper-sample-generator",
     "output_dir": "./model",
 })
+cfg["background_paths_duplication_rate"] = [1] * len(cfg["background_paths"])
 yaml.safe_dump(cfg, open("model.yaml", "w"))
 for step in ("--generate_clips", "--augment_clips", "--train_model"):
     subprocess.run([sys.executable, "openwakeword/openwakeword/train.py", "--training_config", "model.yaml", step], check=True)
