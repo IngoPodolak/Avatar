@@ -10,6 +10,8 @@ jobs:
   train:
     runs-on: ubuntu-latest
     timeout-minutes: 340
+    env:
+      PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION: python
     steps:
       - uses: actions/checkout@v4
       - name: Platz schaffen

@@ -10,7 +10,7 @@ pip install -q torch==2.1.2 torchaudio==2.1.2 --index-url https://download.pytor
 pip install -q -e ./openwakeword
 pip install -q piper-phonemize webrtcvad mutagen==1.47.0 torchinfo==1.8.0 torchmetrics==1.2.0 speechbrain==0.5.14 \
   audiomentations==0.33.0 torch-audiomentations==0.11.0 acoustics==0.2.6 tensorflow-cpu==2.8.1 tensorflow_probability==0.16.0 \
-  onnx_tf==1.10.0 pronouncing==0.2.0 datasets==2.14.6 deep-phonemizer==0.0.19 "numpy<1.24" "protobuf<3.20" onnx==1.14.1 soundfile
+  onnx_tf==1.10.0 pronouncing==0.2.0 datasets==2.14.6 deep-phonemizer==0.0.19 "numpy<1.24" soundfile
 M=openwakeword/openwakeword/resources/models; mkdir -p $M
 for f in embedding_model.onnx embedding_model.tflite melspectrogram.onnx melspectrogram.tflite; do
   wget -q https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/$f -O $M/$f
