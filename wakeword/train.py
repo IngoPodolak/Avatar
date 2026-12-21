@@ -6,7 +6,9 @@ cfg = yaml.safe_load(open("openwakeword/examples/custom_model.yml"))
 cfg.update({
     "target_phrase": [phrase], "model_name": name,
     "n_samples": samples, "n_samples_val": max(500, samples // 4), "steps": steps,
-    "target_accuracy": 0.7, "target_recall": 0.5,
+    "target_accuracy": 0.7, "target_recall": 0.5, "layer_size": 64,
+    "custom_negative_phrases": ["august", "angus", "arcus", "argument", "agnes", "august ist", "arm", "abgas", "argon", "markus", "marcus", "fergus", "focus", "corpus"],
+    "target_false_positives_per_hour": 0.3,
     "background_paths": [p for p in ["./audioset_16k", "./fma"] if os.path.isdir(p)],
     "false_positive_validation_data_path": "validation_set_features.npy",
     "feature_data_files": {"ACAV100M_sample": "openwakeword_features_ACAV100M_2000_hrs_16bit.npy"},
@@ -23,15 +25,5 @@ for step in ("--generate_clips", "--augment_clips", "--train_model"):
         sys.exit(r.returncode)
 
 os.makedirs("out", exist_ok=True)
-onnx = f"model/{name}.onnx"
-shutil.copy(onnx, "out/")
-tfl = f"model/{name}.tflite"
-if not os.path.exists(tfl):
-    import onnx as ox, tempfile, tensorflow as tf
-    from onnx_tf.backend import prepare
-    rep = prepare(ox.load(onnx), device="CPU")
-    with tempfile.TemporaryDirectory() as d:
-        rep.export_graph(os.path.join(d, "tf"))
-        open(tfl, "wb").write(tf.lite.TFLiteConverter.from_saved_model(os.path.join(d, "tf")).convert())
-shutil.copy(tfl, "out/")
+shutil.copy(f"model/{name}.onnx", "out/")
 print(os.listdir("out"))

@@ -409,8 +409,28 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     return True
 
 
+def _install_wake_words() -> list[str]:
+    """Copy the bundled wake words (e.g. "Argus") to where the openWakeWord app looks for its own models."""
+    src, dst = Path(__file__).parent / "wakeword", Path("/share/openwakeword")
+    if not src.is_dir() or not Path("/share").is_dir():
+        return []
+    dst.mkdir(exist_ok=True)
+    new = []
+    for f in src.glob("*.tflite"):
+        t = dst / f.name
+        if not t.exists() or t.read_bytes() != f.read_bytes():
+            t.write_bytes(f.read_bytes())
+            new.append(f.stem)
+    return new
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: AvatarConfigEntry) -> bool:
     """Set up Avatar from a config entry."""
+    try:
+        if new := await hass.async_add_executor_job(_install_wake_words):
+            _LOGGER.info("Aktivierungswort bereitgestellt: %s (openWakeWord-App neu starten)", ", ".join(new))
+    except OSError as err:
+        _LOGGER.warning("Aktivierungswort nicht bereitgestellt: %s", err)
     version = str((await async_get_integration(hass, DOMAIN)).version)
     manager = AvatarManager(hass, version)
     await manager.library.async_load()
