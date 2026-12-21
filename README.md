@@ -13,6 +13,7 @@ A talking character for your dashboards: it welcomes visitors on a door screen, 
 - **Avatar Studio** in the sidebar: create, preview and listen to scenes and avatars without YAML.
 - **Own props** as 3D files (`.glb`).
 - **Any voice** that is set up as text-to-speech in Home Assistant. The German lines come with their own recordings.
+- **Says when it listens:** before the microphone opens, the avatar briefly says "Yes, I'm listening." or similar, however the conversation starts.
 - **Actions and events** for automations.
 
 ![Full screen](docs/images/fullscreen.jpg)

@@ -13,6 +13,7 @@ Eine sprechende Figur für deine Dashboards: Sie begrüßt Gäste am Türbildsch
 - **Avatar Studio** in der Seitenleiste: Situationen und Avatare ohne YAML anlegen, ansehen und anhören.
 - **Eigene Requisiten** als 3D-Datei (`.glb`) hochladen.
 - **Jede Stimme**, die in Home Assistant als Sprachausgabe eingerichtet ist. Die mitgelieferten deutschen Sprüche haben eigene Aufnahmen.
+- **Sagt, wenn er zuhört:** Bevor das Mikrofon aufgeht, sagt der Avatar kurz „Ja, ich höre.“ oder Ähnliches, egal ob das Gespräch per Taste, Mikrofontaste oder Aktivierungswort beginnt.
 - **Aktionen und Ereignisse** für Automationen, dazu eine fertige Vorlage für die Haustür.
 
 ![Avatar Studio](docs/images/studio.png)

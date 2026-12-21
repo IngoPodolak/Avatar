@@ -392,7 +392,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     )
     hass.http.register_view(AvatarUploadView())
     hass.http.register_view(AvatarScreenView(version))
-    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene):
+    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready):
         websocket_api.async_register_command(hass, command)
 
     async def show(call: ServiceCall) -> None:
@@ -764,6 +764,45 @@ def ws_event(hass, connection, msg):
             None,
         )
     connection.send_result(msg["id"], {"scene": scene})
+
+
+READY = {
+    "de": ["Ja, ich höre.", "Ich höre zu.", "Ja?", "Was kann ich tun?"],
+    "en": ["Yes, I'm listening.", "I'm listening.", "Yes?", "How can I help?"],
+}
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "avatar/ready", vol.Optional("avatar", default=""): str}
+)
+@callback
+def ws_ready(hass, connection, msg):
+    """A short spoken line that says the avatar is ready and listening."""
+    manager = _manager(hass)
+    avatars, scenes = manager.library.items("avatars"), manager.library.items("scenes")
+    aid = msg["avatar"] if msg["avatar"] in avatars else manager.library.settings.get("avatar", "albrecht")
+    if aid not in avatars:
+        aid = next(iter(avatars))
+    lang = "de" if manager.language.startswith("de") else "en"
+    scene = dict(scenes.get("info") or {})
+    for key in ("variants", "clip", "next", "next_after", "hold"):
+        scene.pop(key, None)
+    scene.update(
+        id="ready",
+        name="",
+        lines=[{"text": random.choice(READY[lang]), "mood": "f", "pause": 0}],
+        gesture="none",
+        buttons=[],
+    )
+    message = {
+        "type": "show",
+        "id": ulid.ulid_now(),
+        "avatar": avatars[aid],
+        "scene": scene,
+        "props": [],
+        "values": {},
+    }
+    connection.send_result(msg["id"], manager.finish(message))
 
 
 @websocket_api.websocket_command(
