@@ -76,6 +76,8 @@ The avatar can look into the past of every device that is exposed to the voice a
 
 The switch **Avatar Internet allowed** (also in Avatar Studio → Settings) decides whether he may search the internet. It is off by default. The search uses Google Search through your **Google Gemini** integration; depending on your plan it may not be available or cost something. Only the question is sent to the search, not the state of your home.
 
+The switch **Avatar Read all sensors** lets him look up every sensor and device, also those that are not exposed. This is for reading only and keeps the list sent to the AI short. Consumption and production come from the energy dashboard.
+
 ## Devices
 
 Characters are rendered live in 3D. Use a mini PC (Intel N100 or better) or a strong Android tablet with a current Chrome. On weaker devices the card lowers its resolution by itself.

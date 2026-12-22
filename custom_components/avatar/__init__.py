@@ -606,7 +606,9 @@ async def ws_live_check(hass, connection, msg):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "avatar/tool",
-        vol.Required("tool"): vol.In(("avatar__get_history", "avatar__search_internet")),
+        vol.Required("tool"): vol.In(
+            ("avatar__get_history", "avatar__get_energy", "avatar__find_devices", "avatar__search_internet")
+        ),
         vol.Required("args"): dict,
     }
 )
@@ -744,6 +746,7 @@ async def ws_delete(hass, connection, msg):
     {
         vol.Required("type"): "avatar/settings",
         vol.Optional("internet"): bool,
+        vol.Optional("all_sensors"): bool,
         vol.Optional("avatar"): str,
         vol.Optional("tts"): str,
         vol.Optional("tts_voice"): str,
@@ -757,7 +760,7 @@ async def ws_delete(hass, connection, msg):
 async def ws_settings(hass, connection, msg):
     """Change the standard avatar and voice."""
     manager = _manager(hass)
-    keys = ("avatar", "tts", "tts_voice", "tts_language", "bell", "persona", "rules", "internet")
+    keys = ("avatar", "tts", "tts_voice", "tts_language", "bell", "persona", "rules", "internet", "all_sensors")
     await manager.async_settings({k: msg[k] for k in keys if k in msg})
     connection.send_result(msg["id"])
 

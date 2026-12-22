@@ -172,6 +172,8 @@ Der Avatar kann bei allen Geräten in die Vergangenheit schauen, die für den Sp
 
 Der Schalter **Avatar Internet erlaubt** (auch im Avatar Studio → Einstellungen) legt fest, ob er im Internet suchen darf. Er ist anfangs aus. Gesucht wird mit Google über deine **Google-Gemini-Integration**; je nach Tarif geht das nicht oder kostet etwas. An die Suche geht nur die Frage, nicht der Zustand deines Hauses.
 
+Der Schalter **Avatar Alle Sensoren lesen** lässt ihn jeden Sensor und jedes Gerät nachschlagen, auch nicht freigegebene. Das gilt nur zum Lesen und hält die Liste kurz, die an die KI geht. Verbrauch und Erzeugung kommen aus dem Energie-Dashboard.
+
 ## Geräte
 
 Die Figuren werden live in 3D gezeichnet. Gedacht ist das für einen Mini-PC ab Intel N100 oder ein kräftiges Android-Tablet mit aktuellem Chrome. Auf schwächeren Geräten verringert die Karte von selbst die Auflösung.

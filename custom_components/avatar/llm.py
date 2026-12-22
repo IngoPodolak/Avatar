@@ -37,6 +37,14 @@ PERIODS = {"hour": 1 / 24, "day": 1, "week": 7, "month": 28}
 MAX_ROWS = 400
 MAX_CHANGES = 60
 MAX_DEVICES = 6
+MAX_FOUND = 40
+# What may be read when all sensors are allowed; nothing about people or their phones' position
+READABLE = {
+    "binary_sensor", "climate", "counter", "cover", "fan", "humidifier", "input_boolean",
+    "input_number", "input_select", "lawn_mower", "light", "lock", "media_player", "number",
+    "select", "sensor", "sun", "switch", "timer", "update", "vacuum", "valve", "water_heater",
+    "weather",
+}
 READ = ToolAnnotations(read_only=True, destructive=False, idempotent=True, open_world=False)
 # Used when the model of the agent may not search
 SEARCH_MODELS = ("gemini-3.1-flash-lite", "gemini-2.5-flash")
@@ -44,7 +52,8 @@ PROMPT = (
     "You can look into the past: {history} returns former values, consumption and switching "
     "times of the exposed devices. Never claim that you have no access to history; use the tool "
     "for every question about yesterday, last week, 'when was', 'how often' or 'how long'. "
-    "It is now {now}.\n"
+    "{energy} knows electricity, solar, battery, gas and water: use it for consumption, production "
+    "and costs of the home and of single appliances.{all} It is now {now}.\n"
     "{search} looks things up on the internet. Use it for news, weather elsewhere, opening hours, "
     "prices and other facts that may have changed, never for the state of this home. If it reports "
     "that the internet is switched off, tell the person so and do not guess."
@@ -77,16 +86,23 @@ def _words(text: str) -> list[str]:
     return [w for w in "".join(c if c.isalnum() else " " for c in text.casefold()).split() if w]
 
 
+def _allowed(hass: HomeAssistant, assistant: str, state: State, everything: bool) -> bool:
+    if async_should_expose(hass, assistant, state.entity_id):
+        return True
+    return everything and state.domain in READABLE and "geocoded" not in state.entity_id
+
+
 def _find(
     hass: HomeAssistant, assistant: str, name: str, area: str | None
 ) -> tuple[list[State], list[str]]:
     """Return exposed entities called like this, else similar names."""
     entities, devices, areas = er.async_get(hass), dr.async_get(hass), ar.async_get(hass)
     wanted, where = _words(name), _words(area or "")
+    everything = setting(hass, "all_sensors")
     ranked: list[tuple[int, int, State]] = []
     near: list[tuple[int, str]] = []
     for state in hass.states.async_all():
-        if not async_should_expose(hass, assistant, state.entity_id):
+        if not _allowed(hass, assistant, state, everything):
             continue
         entry = entities.async_get(state.entity_id)
         device = devices.async_get(entry.device_id) if entry and entry.device_id else None
@@ -322,6 +338,154 @@ class HistoryTool(Tool):
         return ToolResult(data=data)
 
 
+async def _sources_of_energy(hass: HomeAssistant) -> list[tuple[str, str, str]]:
+    """Return kind, name and statistic of everything in the energy dashboard."""
+    if "energy" not in hass.config.components:
+        return []
+    from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
+
+    data = (await async_get_manager(hass)).data or {}
+    out: list[tuple[str, str, str]] = []
+    for source in data.get("energy_sources", []):
+        kind = source.get("type")
+        flows = [("from", source), ("to", source)]
+        flows += [("from", f) for f in source.get("flow_from", [])]
+        flows += [("to", f) for f in source.get("flow_to", [])]
+        for way, flow in flows:
+            if key := flow.get(f"stat_energy_{way}"):
+                out.append((f"{kind}_{way}", source.get("name") or "", key))
+    for part in ("device_consumption", "device_consumption_water", "device_consumption_gas"):
+        for item in data.get(part, []):
+            state = hass.states.get(item["stat_consumption"])
+            name = item.get("name") or (state.name if state else item["stat_consumption"])
+            out.append((part, name.strip(), item["stat_consumption"]))
+    return list(dict.fromkeys(out))
+
+
+ENERGY_NAMES = {
+    "grid_from": "electricity bought from the grid",
+    "grid_to": "electricity fed into the grid",
+    "solar_from": "solar production",
+    "battery_from": "battery discharged",
+    "battery_to": "battery charged",
+    "gas_from": "gas",
+    "water_from": "water",
+}
+
+
+class EnergyTool(Tool):
+    """Summarize the energy dashboard."""
+
+    name = f"{DOMAIN}__get_energy"
+    title = "Get energy"
+    description = (
+        "Returns consumption and production from the energy dashboard for a time: grid, solar, "
+        "battery, gas, water, the consumption of the whole home and of single appliances."
+    )
+    annotations = READ
+    integration = DOMAIN
+    parameters = probatio.Schema(
+        {
+            probatio.Optional(
+                "start_time",
+                description="Local date or time in ISO format (default: today at midnight)",
+            ): str,
+            probatio.Optional(
+                "end_time",
+                description="Local date or time in ISO format, exclusive; for all of yesterday "
+                "give the date of today (default: now)",
+            ): str,
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
+    ) -> ToolResult:
+        """Add up the statistics of all sources."""
+        from homeassistant.helpers.recorder import DATA_INSTANCE, get_instance  # noqa: PLC0415
+
+        args = self.parameters(tool_input.tool_args)
+        now = dt_util.now()
+        try:
+            end = min(_when(args.get("end_time"), now), now)
+            start = _when(args.get("start_time"), dt_util.start_of_local_day(end))
+        except ValueError as err:
+            return _error(f"Not a date or time: {err}")
+        if start >= end:
+            return _error("start_time must be in the past and before end_time")
+        sources = await _sources_of_energy(hass)
+        if not sources or DATA_INSTANCE not in hass.data:
+            return _error("The energy dashboard is not set up")
+        days = (end - start) / timedelta(days=1)
+        stats = await get_instance(hass).async_add_executor_job(
+            _statistics, hass, list({k for _, _, k in sources}), start, end,
+            "hour" if days <= 62 else "day",
+        )
+        totals: dict[str, float] = {}
+        shown: dict[str, str] = {}
+        devices: dict[str, str] = {}
+        missing: list[str] = []
+        for kind, name, key in sources:
+            label = ENERGY_NAMES.get(kind, name)
+            one = stats.get(key, {})
+            if (value := one.get("total_change")) is None:
+                missing.append(label)
+                continue
+            text = f"{value:g} {one['unit']}".strip()
+            if kind.startswith("device"):
+                devices[name] = text
+                continue
+            shown[f"{label} ({name})" if name else label] = text
+            if kind.split("_")[0] in ("grid", "solar", "battery"):
+                factor = {"Wh": 0.001, "MWh": 1000}.get(one["unit"], 1)
+                totals[kind] = totals.get(kind, 0) + value * factor
+        data: dict[str, Any] = {"from": _show(start), "to": _show(end), **shown}
+        if totals and not any(m in ENERGY_NAMES.values() for m in missing):
+            home = sum(v if k.endswith("_from") else -v for k, v in totals.items())
+            data["electricity used by the whole home"] = f"{_number(home):g} kWh"
+        data["appliances"] = devices
+        if missing:
+            data["no_data"] = missing
+        data["note"] = "Statistics are written once an hour; the current hour may be missing"
+        return ToolResult(data=data)
+
+
+class FindTool(Tool):
+    """Look up the current state of any sensor or device."""
+
+    name = f"{DOMAIN}__find_devices"
+    title = "Find devices"
+    description = (
+        "Searches all sensors and devices of this home, also those that are not in your list, and "
+        "returns their current state. Read only. Search with one or two words from the name or "
+        "the room, in the language of the home."
+    )
+    annotations = READ
+    integration = DOMAIN
+    parameters = probatio.Schema(
+        {probatio.Required("query", description="Words of the name, device or room"): str}
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
+    ) -> ToolResult:
+        """Return names and states."""
+        query = self.parameters(tool_input.tool_args)["query"]
+        found, near = _find(hass, llm_context.assistant, query, None)
+        if not found:
+            return _error("Nothing found with all these words", similar_names=near)
+        # What works comes first
+        found.sort(key=lambda s: s.state in ("unavailable", "unknown"))
+        lines = [
+            f"{s.name} [{s.domain}]: {s.state} {s.attributes.get('unit_of_measurement', '')}".strip()
+            for s in found[:MAX_FOUND]
+        ]
+        data: dict[str, Any] = {"devices": lines}
+        if len(found) > MAX_FOUND:
+            data["note"] = f"{len(found)} found, {MAX_FOUND} shown; add a word to narrow it down"
+        return ToolResult(data=data)
+
+
 class SearchTool(Tool):
     """Search the internet with the Google account of the Gemini integration."""
 
@@ -349,7 +513,7 @@ class SearchTool(Tool):
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
     ) -> ToolResult:
         """Ask a model that may search; it has no access to the home."""
-        if not internet(hass):
+        if not setting(hass, "internet"):
             return _error("The internet is switched off for the avatar (only Home Assistant)")
         args = self.parameters(tool_input.tool_args)
         client, own = None, ""
@@ -419,10 +583,10 @@ def _sources(answer: Any) -> list[str]:
 
 
 @callback
-def internet(hass: HomeAssistant) -> bool:
-    """Tell whether the avatar may use the internet."""
+def setting(hass: HomeAssistant, key: str) -> bool:
+    """Return a yes/no setting of the avatar."""
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
-    return bool(entries and entries[0].runtime_data.library.settings.get("internet"))
+    return bool(entries and entries[0].runtime_data.library.settings.get(key))
 
 
 @callback
@@ -432,8 +596,16 @@ def async_get_tools(
     """Add the tools to the device control of all assistants."""
     if api_id != LLM_API_ASSIST or not hass.config_entries.async_loaded_entries(DOMAIN):
         return None
-    tools = [HistoryTool(), SearchTool()]
+    tools: list[Tool] = [HistoryTool(), EnergyTool(), SearchTool()]
+    more = ""
+    if setting(hass, "all_sensors"):
+        tools.append(FindTool())
+        more = (
+            f" Your list of devices is not complete: {FindTool.name} searches all sensors and "
+            "devices. Use it before you say that something does not exist or is not known."
+        )
     prompt = PROMPT.format(
-        history=HistoryTool.name, search=SearchTool.name, now=f"{dt_util.now():%A, %Y-%m-%d %H:%M}"
+        history=HistoryTool.name, energy=EnergyTool.name, search=SearchTool.name, all=more,
+        now=f"{dt_util.now():%A, %Y-%m-%d %H:%M}",
     )
     return LLMTools(tools=tools, prompt=prompt)

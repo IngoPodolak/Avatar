@@ -1,4 +1,4 @@
-"""Switch between "only Home Assistant" and "also the internet"."""
+"""Switches for what the avatar may use: the internet and all sensors."""
 
 from __future__ import annotations
 
@@ -14,21 +14,23 @@ from .const import DOMAIN, SIGNAL_SETTINGS
 
 async def async_setup_entry(hass: HomeAssistant, entry: Any, async_add_entities: Any) -> None:
     """Add the switch."""
-    async_add_entities([InternetSwitch(entry)])
+    async_add_entities(
+        [SettingSwitch(entry, "internet", "mdi:web"), SettingSwitch(entry, "all_sensors", "mdi:eye")]
+    )
 
 
-class InternetSwitch(SwitchEntity):
-    """Lets the avatar look things up on the internet."""
+class SettingSwitch(SwitchEntity):
+    """What the avatar may use to answer."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
-    _attr_translation_key = "internet"
-    _attr_icon = "mdi:web"
 
-    def __init__(self, entry: Any) -> None:
+    def __init__(self, entry: Any, key: str, icon: str) -> None:
         """Initialize."""
+        self._key = self._attr_translation_key = key
+        self._attr_icon = icon
         self._manager = entry.runtime_data
-        self._attr_unique_id = f"{entry.entry_id}_internet"
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)}, name="Avatar", entry_type=DeviceEntryType.SERVICE
         )
@@ -41,13 +43,13 @@ class InternetSwitch(SwitchEntity):
 
     @property
     def is_on(self) -> bool:
-        """Return whether the internet may be used."""
-        return bool(self._manager.library.settings.get("internet"))
+        """Return whether it is allowed."""
+        return bool(self._manager.library.settings.get(self._key))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Allow the internet."""
-        await self._manager.async_settings({"internet": True})
+        """Allow it."""
+        await self._manager.async_settings({self._key: True})
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Only Home Assistant."""
-        await self._manager.async_settings({"internet": False})
+        """Forbid it."""
+        await self._manager.async_settings({self._key: False})
