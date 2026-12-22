@@ -60,6 +60,26 @@ PROMPT = (
 )
 
 
+# Many integrations name their sensors in English only
+SAME = [
+    ("akku", "batterie", "battery", "ladestand", "soc"), ("temperatur", "temperature"),
+    ("leistung", "power"), ("feuchte", "feuchtigkeit", "humidity"), ("tür", "door"),
+    ("fenster", "window"), ("verbrauch", "consumption", "energy"), ("licht", "lampe", "light"),
+    ("strompreis", "price"), ("schritte", "steps"), ("bewegung", "motion"), ("druck", "pressure"),
+    ("helligkeit", "illuminance", "brightness"), ("spannung", "voltage"), ("wasser", "water"),
+    ("reichweite", "range"), ("schloss", "lock"), ("drucker", "printer"), ("spülmaschine", "geschirrspüler", "dishwasher"),
+]
+
+
+def _has(text: str, word: str) -> bool:
+    """Tell whether a word or its translation is in the text."""
+    if word in text:
+        return True
+    return any(
+        any(o in text for o in group) for group in SAME if any(word.startswith(w) for w in group)
+    )
+
+
 def _error(text: str, **more: Any) -> ToolResult:
     return ToolResult(data={"error": text, **more}, error=True)
 
@@ -94,13 +114,13 @@ def _allowed(hass: HomeAssistant, assistant: str, state: State, everything: bool
 
 def _find(
     hass: HomeAssistant, assistant: str, name: str, area: str | None
-) -> tuple[list[State], list[str]]:
-    """Return exposed entities called like this, else similar names."""
+) -> tuple[list[State], list[State]]:
+    """Return allowed entities called like this, and those that fit in part."""
     entities, devices, areas = er.async_get(hass), dr.async_get(hass), ar.async_get(hass)
     wanted, where = _words(name), _words(area or "")
     everything = setting(hass, "all_sensors")
     ranked: list[tuple[int, int, State]] = []
-    near: list[tuple[int, str]] = []
+    near: list[tuple[int, int, State]] = []
     for state in hass.states.async_all():
         if not _allowed(hass, assistant, state, everything):
             continue
@@ -113,10 +133,10 @@ def _find(
             rank = 0
         else:
             text = " ".join(_words(" ".join([*names, room, state.entity_id])))
-            hits = sum(w in text for w in wanted)
+            hits = sum(_has(text, w) for w in wanted)
             if not wanted or not hits:
                 continue
-            near.append((-hits, state.name))
+            near.append((-hits, len(state.name), state))
             if hits < len(wanted):
                 continue
             rank = 1
@@ -126,7 +146,8 @@ def _find(
     ranked.sort(key=lambda r: r[:2])
     if ranked and ranked[0][0] == 0:
         ranked = [r for r in ranked if r[0] == 0]
-    return [r[2] for r in ranked], list(dict.fromkeys(n for _, n in sorted(near)))[:12]
+    near.sort(key=lambda r: r[:2])
+    return [r[2] for r in ranked], [r[2] for r in near[:20]]
 
 
 def _number(value: float | None) -> float | None:
@@ -297,7 +318,7 @@ class HistoryTool(Tool):
         for name in args["name"][:5]:
             found, near = _find(hass, llm_context.assistant, name, args.get("area"))
             if not found:
-                unknown.append({"name": name, "similar_names": near})
+                unknown.append({"name": name, "similar_names": [s.name for s in near[:12]]})
             elif len(found) > MAX_DEVICES:
                 unknown.append(
                     {"name": name, "too_many_matches": [s.name for s in found[:30]]}
@@ -338,10 +359,10 @@ class HistoryTool(Tool):
         return ToolResult(data=data)
 
 
-async def _sources_of_energy(hass: HomeAssistant) -> list[tuple[str, str, str]]:
+async def _sources_of_energy(hass: HomeAssistant) -> tuple[list[tuple[str, str, str]], Any]:
     """Return kind, name and statistic of everything in the energy dashboard."""
     if "energy" not in hass.config.components:
-        return []
+        return [], {}
     from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
 
     data = (await async_get_manager(hass)).data or {}
@@ -359,7 +380,19 @@ async def _sources_of_energy(hass: HomeAssistant) -> list[tuple[str, str, str]]:
             state = hass.states.get(item["stat_consumption"])
             name = item.get("name") or (state.name if state else item["stat_consumption"])
             out.append((part, name.strip(), item["stat_consumption"]))
-    return list(dict.fromkeys(out))
+    return list(dict.fromkeys(out)), data
+
+
+def _live(hass: HomeAssistant, prefs: Any) -> dict[str, str]:
+    """Return current power and charge of the sources."""
+    out: dict[str, str] = {}
+    for source in prefs.get("energy_sources", []):
+        for key, what in (("stat_rate", "power"), ("stat_soc", "charge level")):
+            state = hass.states.get(source.get(key) or "")
+            if state and state.state not in ("unavailable", "unknown"):
+                unit = state.attributes.get("unit_of_measurement", "")
+                out[f"{source['type']} {what}"] = f"{state.state} {unit}".strip()
+    return out
 
 
 ENERGY_NAMES = {
@@ -380,7 +413,8 @@ class EnergyTool(Tool):
     title = "Get energy"
     description = (
         "Returns consumption and production from the energy dashboard for a time: grid, solar, "
-        "battery, gas, water, the consumption of the whole home and of single appliances."
+        "battery, gas, water, the consumption of the whole home and of single appliances. Also tells "
+        "the current power and the charge level of the battery."
     )
     annotations = READ
     integration = DOMAIN
@@ -413,7 +447,7 @@ class EnergyTool(Tool):
             return _error(f"Not a date or time: {err}")
         if start >= end:
             return _error("start_time must be in the past and before end_time")
-        sources = await _sources_of_energy(hass)
+        sources, prefs = await _sources_of_energy(hass)
         if not sources or DATA_INSTANCE not in hass.data:
             return _error("The energy dashboard is not set up")
         days = (end - start) / timedelta(days=1)
@@ -447,6 +481,8 @@ class EnergyTool(Tool):
         if missing:
             data["no_data"] = missing
         data["note"] = "Statistics are written once an hour; the current hour may be missing"
+        if live := _live(hass, prefs):
+            data["right now"] = live
         return ToolResult(data=data)
 
 
@@ -472,15 +508,19 @@ class FindTool(Tool):
         """Return names and states."""
         query = self.parameters(tool_input.tool_args)["query"]
         found, near = _find(hass, llm_context.assistant, query, None)
+        data: dict[str, Any] = {}
         if not found:
-            return _error("Nothing found with all these words", similar_names=near)
+            if not near:
+                return _error("Nothing found; try other words or the English name")
+            found = near
+            data["note"] = "Nothing has all these words; these fit in part"
         # What works comes first
         found.sort(key=lambda s: s.state in ("unavailable", "unknown"))
         lines = [
             f"{s.name} [{s.domain}]: {s.state} {s.attributes.get('unit_of_measurement', '')}".strip()
             for s in found[:MAX_FOUND]
         ]
-        data: dict[str, Any] = {"devices": lines}
+        data["devices"] = lines
         if len(found) > MAX_FOUND:
             data["note"] = f"{len(found)} found, {MAX_FOUND} shown; add a word to narrow it down"
         return ToolResult(data=data)
