@@ -2,6 +2,7 @@
 
 DOMAIN = "avatar"
 EVENT = "avatar_event"
+SIGNAL_SETTINGS = "avatar_settings"
 URL_STATIC = "/avatar_static"
 URL_SCREEN = "/avatar/screen"
 URL_ASSETS = "/avatar_assets"

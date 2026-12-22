@@ -147,5 +147,12 @@
         }
       }
     }
+  },
+  "entity": {
+    "switch": {
+      "internet": {
+        "name": "Internet allowed"
+      }
+    }
   }
 }

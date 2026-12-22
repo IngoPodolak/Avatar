@@ -70,6 +70,12 @@ Placeholders such as `{name}` in a text are filled with `variables: {name: Max}`
 
 > **Security:** anyone at the door can press the buttons. Only open a parcel box if a delivery is expected and the box is empty, and keep front doors out of such automations.
 
+### History and internet
+
+The avatar can look into the past of every device that is exposed to the voice assistant: consumption, former values, switching times. Numbers with long-term statistics go back years, everything else as far as the recorder keeps it (10 days by default). This needs Home Assistant 2026.12 or newer and no settings; other assistants with "Device control" can use it too.
+
+The switch **Avatar Internet allowed** (also in Avatar Studio → Settings) decides whether he may search the internet. It is off by default. The search uses Google Search through your **Google Gemini** integration; depending on your plan it may not be available or cost something. Only the question is sent to the search, not the state of your home.
+
 ## Devices
 
 Characters are rendered live in 3D. Use a mini PC (Intel N100 or better) or a strong Android tablet with a current Chrome. On weaker devices the card lowers its resolution by itself.

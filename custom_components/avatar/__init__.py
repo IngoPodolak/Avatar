@@ -26,6 +26,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import llm as ha_llm
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.service import async_set_service_schema
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util, slugify, ulid
@@ -40,6 +42,7 @@ from .const import (
     MAX_UPLOAD,
     MOODS,
     PANEL,
+    SIGNAL_SETTINGS,
     URL_ASSETS,
     URL_SCREEN,
     URL_STATIC,
@@ -49,6 +52,7 @@ from .library import BUTTON, KINDS, RULE, Library, localize
 from .live import LiveSession, async_check
 
 _LOGGER = logging.getLogger(__name__)
+PLATFORMS = ["switch"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 # The shipped German recordings use this Piper voice, slightly deeper
@@ -316,6 +320,12 @@ class AvatarManager:
             "avatars": list(avatars.values()),
         }
 
+    async def async_settings(self, changes: dict[str, Any]) -> None:
+        """Change general settings and tell everyone."""
+        await self.library.async_set_settings(changes)
+        async_dispatcher_send(self.hass, SIGNAL_SETTINGS)
+        self.refresh()
+
     @callback
     def refresh(self) -> None:
         """Tell all screens about changed rules or avatars."""
@@ -392,7 +402,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     )
     hass.http.register_view(AvatarUploadView())
     hass.http.register_view(AvatarScreenView(version))
-    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready):
+    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready, ws_tool):
         websocket_api.async_register_command(hass, command)
 
     async def show(call: ServiceCall) -> None:
@@ -450,12 +460,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: AvatarConfigEntry) -> bo
         config={"version": version},
     )
     entry.async_on_unload(lambda: frontend.async_remove_panel(hass, PANEL))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: AvatarConfigEntry) -> bool:
     """Unload a config entry."""
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 def _manager(hass: HomeAssistant) -> AvatarManager:
@@ -592,6 +603,30 @@ async def ws_live_check(hass, connection, msg):
 
 
 @websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/tool",
+        vol.Required("tool"): vol.In(("avatar__get_history", "avatar__search_internet")),
+        vol.Required("args"): dict,
+    }
+)
+@websocket_api.async_response
+async def ws_tool(hass, connection, msg):
+    """Try a tool the way an assistant would use it, to check what it returns."""
+    context = ha_llm.LLMContext(
+        platform=DOMAIN, context=connection.context(msg), language=hass.config.language,
+        assistant="conversation", device_id=None,
+    )
+    try:
+        api = await ha_llm.async_get_api(hass, "assist", context)
+        result = await api.async_call_tool(ha_llm.ToolInput(tool_name=msg["tool"], tool_args=msg["args"]))
+    except (HomeAssistantError, vol.Invalid, ValueError) as err:
+        connection.send_error(msg["id"], "failed", str(err))
+        return
+    connection.send_result(msg["id"], getattr(result, "data", result))
+
+
+@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): "avatar/live_status"})
 @callback
 def ws_live_status(hass, connection, msg):
@@ -708,6 +743,7 @@ async def ws_delete(hass, connection, msg):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "avatar/settings",
+        vol.Optional("internet"): bool,
         vol.Optional("avatar"): str,
         vol.Optional("tts"): str,
         vol.Optional("tts_voice"): str,
@@ -721,9 +757,8 @@ async def ws_delete(hass, connection, msg):
 async def ws_settings(hass, connection, msg):
     """Change the standard avatar and voice."""
     manager = _manager(hass)
-    keys = ("avatar", "tts", "tts_voice", "tts_language", "bell", "persona", "rules")
-    await manager.library.async_set_settings({k: msg[k] for k in keys if k in msg})
-    manager.refresh()
+    keys = ("avatar", "tts", "tts_voice", "tts_language", "bell", "persona", "rules", "internet")
+    await manager.async_settings({k: msg[k] for k in keys if k in msg})
     connection.send_result(msg["id"])
 
 

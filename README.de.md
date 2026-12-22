@@ -166,6 +166,12 @@ triggers:
 >
 > **Gesichtserkennung:** Speichere nur Personen, die zugestimmt haben, und richte die Kamera möglichst nur auf dein Grundstück.
 
+### Verlauf und Internet
+
+Der Avatar kann bei allen Geräten in die Vergangenheit schauen, die für den Sprachassistenten freigegeben sind: Verbrauch, frühere Werte, Schaltzeiten. Zahlen mit Langzeitstatistik reichen Jahre zurück, alles andere so weit, wie der Recorder es aufhebt (normal 10 Tage). Das braucht Home Assistant 2026.12 oder neuer und keine Einstellung; auch andere Assistenten mit „Gerätesteuerung“ können es nutzen.
+
+Der Schalter **Avatar Internet erlaubt** (auch im Avatar Studio → Einstellungen) legt fest, ob er im Internet suchen darf. Er ist anfangs aus. Gesucht wird mit Google über deine **Google-Gemini-Integration**; je nach Tarif geht das nicht oder kostet etwas. An die Suche geht nur die Frage, nicht der Zustand deines Hauses.
+
 ## Geräte
 
 Die Figuren werden live in 3D gezeichnet. Gedacht ist das für einen Mini-PC ab Intel N100 oder ein kräftiges Android-Tablet mit aktuellem Chrome. Auf schwächeren Geräten verringert die Karte von selbst die Auflösung.
