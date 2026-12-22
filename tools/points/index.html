@@ -1,0 +1,7 @@
+<!doctype html><script type="module">
+import{Butler}from'/frontend/engine.js';import*as T from'/frontend/vendor/three.js';import{sample}from'./sample.js';
+const b=new Butler(document.createElement('canvas'),'/frontend/');
+const pixN=async u=>{const i=await createImageBitmap(await(await fetch(u)).blob()),c=new OffscreenCanvas(i.width,i.width),g=c.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0,i.width,i.width);return{d:g.getImageData(0,0,i.width,i.width).data,w:i.width}};
+const g=(x,y,X,Y,r)=>Math.exp(-((x-X)**2+(y-Y)**2)/(r*r));
+const keep=o=>{const[ex,ey,ez]=o.eye;if(o.part=='head'){if(o.ma==4)return .5;const f=o.z>ez-6.4?1:0,ax=Math.abs(o.x);return .5+.5*f*Math.min(1,g(ax,o.y,ex,ey+.4,3.4)+g(o.x,o.y,0,ey-8.1,3.6)+g(o.x,o.y,0,ey-3.6,2.6))}return o.ma==3?.8:o.ma==1?.55:o.ma==2?.38:.3+.7*o.e};
+window.gen=async(kind,id)=>{const part=kind=='heads'?'head':'body',m=await b.model(kind,id),o=await sample(b,T,pixN,m,part,part=='head'?65000:115000,{keep,over:9,bump:1.2});let s='';for(let i=0;i<o.length;i+=32768)s+=String.fromCharCode(...o.subarray(i,i+32768));return btoa(s)};window.ok=1</script>

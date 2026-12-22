@@ -74,7 +74,7 @@ SCHEMAS = {
             vol.Optional("body", default="suit"): ID,
             vol.Optional("tie", default=""): COLOR,
             vol.Optional("color", default=""): COLOR,
-            vol.Optional("look", default="edges"): vol.In(("edges", "blue", "scan", "vest", "fade")),
+            vol.Optional("look", default="edges"): vol.In(("fine", "airy", "edges", "blue", "scan", "vest", "fade")),
             vol.Optional("background", default="slate"): cv.string,
             vol.Optional("smile"): vol.All(vol.Coerce(float), vol.Range(0, 1)),
             vol.Optional("voice", default=dict): {
