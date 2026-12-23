@@ -43,7 +43,7 @@ jobs:
         run: |
           mkdir -p custom_components/avatar/wakeword
           cp "out/${{ inputs.name }}.tflite" custom_components/avatar/wakeword/
-          mkdir -p wakeword/models && cp "out/${{ inputs.name }}.onnx" wakeword/models/   # für die PC-App
+          mkdir -p wakeword/models && cp "out/${{ inputs.name }}.onnx" "out/${{ inputs.name }}.txt" wakeword/models/   # für die PC-App
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add custom_components/avatar/wakeword wakeword/models && git commit -m "Aktivierungswort ${{ inputs.name }} neu trainiert" && git pull --rebase -q && git push
       - uses: actions/upload-artifact@v4

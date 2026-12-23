@@ -7,7 +7,10 @@ cfg = yaml.safe_load(open("openwakeword/examples/custom_model.yml"))
 phrases = [p.strip() for p in phrase.split("|") if p.strip()]
 near = ["august", "angus", "arcus", "argument", "agnes", "august ist", "arm", "abgas", "argon", "markus", "marcus", "fergus", "focus", "corpus"]
 if phrases[0].startswith("hey "):
-    near = ["hey " + w for w in near if " " not in w] + ["argus", "hey", "hey google", "hey jarvis", "hey siri", "hey guys", "hey are you", "hey our guest", "a bus", "hey art", "say august", "they argue", "hey argue"]
+    # Bewusst ohne „hey august“, „hey angus“ und „argus“ allein: Sie klingen (fast) gleich wie das Wort selbst.
+    # Als Gegenbeispiele verwirren sie das Modell, es hört dann schlechter und meldet sich trotzdem öfter
+    near = ["hey", "hey google", "hey jarvis", "hey siri", "hey alexa", "hey guys", "hey are you", "hey there", "hey marcus", "hey agnes", "hey jonas", "hey lucas", "hey thomas", "hey honey",
+            "say yes", "they are", "a bus", "argument", "focus", "corpus", "cactus", "circus", "always", "hey what is this", "okay", "maybe", "hey you"]
 cfg.update({
     "target_phrase": phrases, "model_name": name,
     "n_samples": samples, "n_samples_val": max(500, samples // 4), "steps": steps,
@@ -25,8 +28,7 @@ german = os.path.exists("german_features.npy")
 if german:
     cfg["feature_data_files"]["german"] = "german_features.npy"
     cfg["false_positive_validation_data_path"] = "validation_all.npy"
-    cfg["batch_n_per_class"] = {"ACAV100M_sample": 1024, "german": 256, "adversarial_negative": 100, "positive": 100}
-    cfg.update({"layer_size": 128, "max_negative_weight": 3000})
+    cfg["batch_n_per_class"] = {"ACAV100M_sample": 1024, "german": 256, "adversarial_negative": 75, "positive": 75}
 cfg["background_paths_duplication_rate"] = [1] * len(cfg["background_paths"])
 yaml.safe_dump(cfg, open("model.yaml", "w"))
 # Ähnliche Wörter immer zur ersten Schreibweise suchen: Sie muss im englischen Wörterbuch stehen, denn
@@ -40,16 +42,32 @@ code = code.replace('adversarial_texts = config["custom_negative_phrases"]', 'ad
 assert code.count("generate_samples(text=adversarial_texts,") == 2
 code = code.replace("generate_samples(text=adversarial_texts,", "generate_samples(text=list(np.random.permutation(adversarial_texts)),")
 open(tool, "w").write(code)
-for step in ("--generate_clips", "--augment_clips", "--train_model"):
+def run(step):
     # Training schreibt zuerst das ONNX-Modell; scheitert nur die Umwandlung nach TFLite, machen wir unten weiter
     r = subprocess.run([sys.executable, tool, "--training_config", "model.yaml", step])
     if r.returncode and not (step == "--train_model" and os.path.exists(f"model/{name}.onnx")):
         sys.exit(r.returncode)
-    if step == "--generate_clips" and german:
-        subprocess.run(["/tmp/piper/bin/python", "wakeword/german.py", "clips", f"model/{name}"], check=True)
 
-os.makedirs("out", exist_ok=True)
-shutil.copy(f"model/{name}.onnx", "out/")
-print(os.listdir("out"))
+
+run("--generate_clips")
 if german:
-    subprocess.run([sys.executable, "wakeword/german.py", "rate", f"model/{name}.onnx"])
+    subprocess.run(["/tmp/piper/bin/python", "wakeword/german.py", "clips", f"model/{name}"], check=True)
+run("--augment_clips")
+# Mehrere Größen und Strengen auf denselben Daten; das beste Modell gewinnt
+tries = []
+for size, weight in ((32, 1500), (64, 1000), (128, 500)):
+    cfg.update({"layer_size": size, "max_negative_weight": weight})
+    yaml.safe_dump(cfg, open("model.yaml", "w"))
+    if os.path.exists(f"model/{name}.onnx"):
+        os.remove(f"model/{name}.onnx")
+    run("--train_model")
+    tries.append(f"model/v{size}_{weight}.onnx")
+    shutil.copy(f"model/{name}.onnx", tries[-1])
+
+from pick import pick  # noqa: E402
+best, report = pick(tries, f"model/{name}/positive_features_test.npy", "validation_all.npy" if german else "validation_set_features.npy")
+print(report)
+os.makedirs("out", exist_ok=True)
+shutil.copy(best, f"model/{name}.onnx")
+shutil.copy(best, f"out/{name}.onnx")
+open(f"out/{name}.txt", "w").write(report + "\n")
