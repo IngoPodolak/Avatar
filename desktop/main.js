@@ -8,6 +8,7 @@ if (TEST) app.setPath('userData', path.join(TEST, 'profile'));
 const LINUX = process.platform === 'linux';
 const store = require('./store');
 const auth = require('./auth');
+const ears = require('./ears');
 
 const ORDERS = { '--talk': 'toggle', '--type': 'type', '--close': 'close' };
 const order = (argv) => Object.entries(ORDERS).find(([k]) => argv.includes(k))?.[1];
@@ -21,7 +22,7 @@ if (LINUX) { app.commandLine.appendSwitch('ozone-platform', 'x11'); app.commandL
 app.setAppUserModelId('io.github.ingopodolak.avatar');
 
 let win, tray, prefs, hideT, loadT, busy = false, update = '', wait = 5, failed = '';
-const now = { link: 'off', open: false, name: 'Avatar', layouts: [], avatars: [], mics: [], pipelines: [], face: '', keyError: '' };
+const now = { link: 'off', open: false, name: 'Avatar', layouts: [], avatars: [], mics: [], pipelines: [], face: '', keyError: '', ear: '', word: '' };
 let de = true;
 const L = (a, b) => (de ? a : b);
 const icon = (n) => path.join(__dirname, 'icons', n);
@@ -70,9 +71,8 @@ function load() {
 function link(s) {
   if (now.link === s) return;
   now.link = s;
-  if (s !== 'up') micLight(false);
-  if (s !== 'up' && now.open) shown(false);
-  menu(); changed();
+  if (s !== 'up') { talking = false; micLight(false); if (now.open) shown(false); }
+  listen(); menu(); changed();
 }
 function shown(on, focus) {
   clearTimeout(hideT);
@@ -98,7 +98,27 @@ function run(c) {
 
 const page = (e) => win && e.sender === win.webContents && mine(e.senderFrame?.url || '');
 const CFG = ['display', 'layout', 'zoom', 'volume', 'quiet', 'talk', 'voice', 'voice_view', 'pipeline', 'live_voice', 'barge_in', 'follow_up', 'look', 'mic'];
-const pageConfig = () => JSON.stringify({ device: 'desktop', ...Object.fromEntries(CFG.map((k) => [k, store.load()[k]])) });
+// Eigener Assistent: der gewählte, sonst einer, der so heißt wie dieser Bildschirm (zum Beispiel „PC“)
+const pipeline = () => store.load().pipeline || now.pipelines.find(([, n]) => n.trim().toLowerCase() === store.load().display.trim().toLowerCase())?.[0] || '';
+const pageConfig = () => JSON.stringify({ device: 'desktop', ...Object.fromEntries(CFG.map((k) => [k, store.load()[k]])), pipeline: pipeline() });
+
+// ---- Aktivierungswort: gilt, solange das Mikrofon nicht stumm ist
+let talking = false, hears = false, preferred = '';
+function listen() {
+  const c = store.load(), known = (w) => ears.WORDS.some(([k]) => k === w);
+  const own = now.pipelines.find(([i]) => i === (pipeline() || preferred))?.[2];
+  now.word = known(c.wake_word) ? c.wake_word : known(own) ? own : 'hey_jarvis';
+  ears.set(c.wake && now.link === 'up' ? { word: now.word, mic: now.mics.find(([i]) => i === c.mic)?.[1] || '', threshold: c.wake_level } : null);
+}
+const word = () => ears.WORDS.find(([k]) => k === now.word)?.[1] || '';
+const earText = () => ({ on: L(`Hört auf „${word()}“`, `Listening for “${word()}”`), mute: L('Mikrofon ist stumm', 'Microphone is muted'), mic: L('Kein Mikrofon gefunden', 'No microphone found'), model: L('Aktivierungswort konnte nicht geladen werden', 'Wake word could not be loaded') }[ears.state] || L('Aktivierungswort startet …', 'Wake word is starting …'));
+function heard(score) {
+  if (TEST) fs.appendFileSync(path.join(TEST, 'state.log'), JSON.stringify({ heard: now.word, score, talking }) + '\n');
+  // Während eines Gesprächs hört der Avatar ohnehin zu
+  if (talking || now.link !== 'up' || (!hears && now.open)) return;
+  woken = true;
+  send(hears ? 'wake' : 'toggle');
+}
 ipcMain.handle('page:config', (e) => (page(e) ? pageConfig() : '{}'));
 ipcMain.handle('page:token', (e) => (page(e) ? auth.token() : null));
 ipcMain.handle('page:wake', (e) => { if (page(e)) shown(true); });
@@ -123,7 +143,11 @@ ipcMain.on('page:state', (e, text) => {
   if ('open' in s) micLight(!!s.open && ('talk' in s ? !!s.talk : !!s.keys && s.state !== 'idle'));
   if (s.link) link(s.link);
   if (s.refused) tray?.displayBalloon?.({ title: 'Avatar', content: L('Home Assistant ist gerade nicht erreichbar.', 'Home Assistant cannot be reached right now.'), iconType: 'info' });
-  for (const k of ['layouts', 'avatars', 'mics', 'pipelines']) if (s[k]) { now[k] = s[k]; menu(); changed(); }
+  if (s.preferred) { preferred = s.preferred; hears = true; }
+  if ('open' in s) talking = !!s.talk && s.state !== 'idle';
+  const mine0 = pipeline();
+  for (const k of ['layouts', 'avatars', 'mics', 'pipelines']) if (s[k]) { now[k] = s[k]; if (k === 'mics' || k === 'pipelines') listen(); menu(); changed(); }
+  if (pipeline() !== mine0) send('config', pageConfig());
   if (s.avatar) { now.name = now.avatars.find(([i]) => i === s.avatar)?.[1] || 'Avatar'; menu(); changed(); }
   if ('open' in s) {
     if (s.open || now.open) shown(s.open);
@@ -149,6 +173,7 @@ function menu() {
     { type: 'separator' },
     { label: L('Ansicht', 'Appearance'), submenu: [['auto', L('Home Assistant entscheidet', 'Home Assistant decides')], ...now.layouts].flatMap(([k, n], i) => [...(i === 1 ? [{ type: 'separator' }] : []), { label: n, type: 'radio', checked: c.layout === k, click: set({ layout: k }) }]) },
     { label: L('Meldungen pausieren', 'Pause messages'), type: 'checkbox', checked: c.quiet, click: set({ quiet: !c.quiet }) },
+    { label: c.wake && now.link === 'up' ? earText() : L('Auf Aktivierungswort hören', 'Listen for wake word'), type: 'checkbox', checked: c.wake, click: set({ wake: !c.wake }) },
     { type: 'separator' },
     { label: status, enabled: now.link !== 'up' && now.link !== 'wait', click: () => settings() },
     { label: L('Einstellungen …', 'Settings …'), click: () => settings() },
@@ -167,7 +192,7 @@ function settings() {
   prefs.loadFile('settings.html');
   prefs.on('closed', () => { prefs = null; keys(); });
 }
-const snapshot = () => { const { login, ...c } = store.load(); return { config: c, signedIn: !!login, now, de, version: app.getVersion(), update, failed, linux: LINUX, canUpdate: canUpdate() }; };
+const snapshot = () => { const { login, ...c } = store.load(); return { config: c, signedIn: !!login, now: { ...now, ear: c.wake && now.link === 'up' ? earText() : '', words: ears.WORDS }, de, version: app.getVersion(), update, failed, linux: LINUX, canUpdate: canUpdate() }; };
 const changed = () => prefs?.webContents.send('set:change', snapshot());
 const own = (e) => prefs && e.sender === prefs.webContents;
 function change(patch) {
@@ -177,7 +202,7 @@ function change(patch) {
   if ('autostart' in clean) autostart();
   if ('hotkey' in clean || 'hotkey_type' in clean) keys();
   if (clean.display && clean.display !== old) load(); else send('config', pageConfig());
-  menu(); changed();
+  listen(); menu(); changed();
 }
 ipcMain.handle('set:get', (e) => (own(e) ? snapshot() : null));
 ipcMain.handle('set:save', (e, p) => { if (own(e)) change(p); });
@@ -263,7 +288,7 @@ function look(byHand) {
 }
 
 // Selbsttest beim Bauen: Meldung abwarten, Bild speichern, beenden
-let tested = false;
+let tested = false, woken = false;
 function test(s) {
   fs.appendFileSync(path.join(TEST, 'state.log'), JSON.stringify(s) + '\n');
   if (!s.open || tested) return;
@@ -281,7 +306,11 @@ function test(s) {
       await new Promise((r) => setTimeout(r, 800));
       const typed = await js("document.querySelector('#url').value");
       fs.writeFileSync(path.join(TEST, 'settings.png'), (await prefs.webContents.capturePage()).toPNG());
-      fs.writeFileSync(path.join(TEST, 'result.json'), JSON.stringify({ visible: win.isVisible(), bounds: win.getBounds(), top: win.isAlwaysOnTop(), link: now.link, tray: !!tray, layouts: now.layouts.length, keyError: now.keyError, typed, opaque: Math.max(...img.resize({ width: 8, height: 8 }).toBitmap().subarray(0, 4)) }));
+      // Der Prüfton sagt das Aktivierungswort: beginnt dann ein Gespräch?
+      for (let i = 0; i < 80 && !woken; i++) await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 1500));
+      fs.writeFileSync(path.join(TEST, 'wake.png'), (await win.webContents.capturePage()).toPNG());
+      fs.writeFileSync(path.join(TEST, 'result.json'), JSON.stringify({ woken, talking, ear: ears.state, earInfo: ears.info, pipeline: pipeline(), word: now.word, visible: win.isVisible(), bounds: win.getBounds(), top: win.isAlwaysOnTop(), link: now.link, tray: !!tray, layouts: now.layouts.length, keyError: now.keyError, typed, opaque: Math.max(...img.resize({ width: 8, height: 8 }).toBitmap().subarray(0, 4)) }));
       if (!process.env.AVATAR_TEST_STAY) { app.quitting = true; app.quit(); }
     }, 2500);
   }, 8000);
@@ -289,19 +318,21 @@ function test(s) {
 
 app.on('second-instance', (_e, argv) => { const c = order(argv); if (c) run(c); else settings(); });
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { app.quitting = true; });
+app.on('before-quit', () => { app.quitting = true; ears.close(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.whenReady().then(() => {
   de = app.getLocale().startsWith('de');
   Menu.setApplicationMenu(null);
   // Nur die Avatar-Seite darf das Mikrofon benutzen, sonst niemand irgendetwas
-  const may = (wc, perm, origin) => !!win && wc === win.webContents && mine(origin || '') && ['media', 'speaker-selection'].includes(perm);
+  // … und das unsichtbare Fenster für das Aktivierungswort
+  const may = (wc, perm, origin) => (ears.is(wc) && perm === 'media') || (!!win && wc === win.webContents && mine(origin || '') && ['media', 'speaker-selection'].includes(perm));
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(may(wc, perm, d.requestingUrl) && !(d.mediaTypes || []).includes('video')));
   session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => may(wc, perm, origin));
   tray = new Tray(icon('tray-off.png'));
   tray.on('click', () => run('toggle'));
+  ears.init(heard, () => { menu(); changed(); });
   menu(); keys(); autostart(); updates(); load();
-  powerMonitor.on('resume', () => setTimeout(() => (now.link === 'up' ? send('net') : load()), 3000));
+  powerMonitor.on('resume', () => setTimeout(() => { ears.again(); if (now.link === 'up') send('net'); else load(); }, 3000));
   if (!store.login() || process.argv.includes('--settings')) settings();
   const c = order(process.argv);
   if (c) setTimeout(() => run(c), 4000);

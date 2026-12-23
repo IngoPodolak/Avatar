@@ -6,7 +6,7 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const row = (title, hint, input) => el('label', {}, el('span', {}, title, hint ? el('small', {}, hint) : null), input);
 const save = (k, v) => app.save({ [k]: v });
 const pick = (k, list, hint, title) => {
-  const s = el('select', { onchange: () => save(k, s.value) }, ...list.map(([v, n]) => el('option', { value: v, selected: String(v) === String(S.config[k]) }, n)));
+  const s = el('select', { onchange: () => save(k, typeof S.config[k] === 'number' ? Number(s.value) : s.value) }, ...list.map(([v, n]) => el('option', { value: v, selected: String(v) === String(S.config[k]) }, n)));
   return row(title, hint, s);
 };
 const check = (k, title, hint) => { const i = el('input', { type: 'checkbox', checked: !!S.config[k], onchange: () => save(k, i.checked) }); return row(title, hint, i); };
@@ -60,9 +60,14 @@ function draw() {
       check('quiet', L('Meldungen pausieren', 'Pause messages'), L('Gespräche gehen weiterhin', 'Conversations still work'))),
     S.signedIn && el('section', {}, el('h2', {}, L('Gespräch', 'Conversation')),
       pick('talk', [['normal', L('Normal (Frage, dann Antwort)', 'Normal (question, then answer)')], ['live', L('Gemini Live (freies Gespräch)', 'Gemini Live (free conversation)')]], null, L('Gesprächsart', 'Conversation type')),
-      pick('pipeline', [['', L('Bevorzugter Assistent', 'Preferred assistant')], ...n.pipelines], null, L('Assistent', 'Assistant')),
+      pick('pipeline', [['', L('Bevorzugter Assistent', 'Preferred assistant')], ...n.pipelines], L(`Ohne Auswahl gilt ein Assistent mit dem Namen „${c.display}“, falls es ihn gibt`, `Without a choice, an assistant named “${c.display}” is used if there is one`), L('Assistent', 'Assistant')),
       c.talk === 'live' ? check('barge_in', L('Dazwischenreden erlauben', 'Allow interrupting'), L('Ausschalten, falls er sich selbst hört', 'Turn off if it hears itself')) : pick('voice', [['avatar', L('Stimme des Avatars', 'Avatar voice')], ['assistant', L('Stimme des Assistenten', 'Assistant voice')], ['none', L('Stumm', 'Silent')]], null, L('Stimme', 'Voice')),
       pick('mic', [['', L('Standard', 'Default')], ...n.mics], null, L('Mikrofon', 'Microphone'))),
+    S.signedIn && el('section', {}, el('h2', {}, L('Aktivierungswort', 'Wake word')),
+      check('wake', L('Auf das Aktivierungswort hören', 'Listen for the wake word'), L('Immer, solange das Mikrofon nicht stumm ist. Erkannt wird auf diesem PC; bis dahin verlässt kein Ton das Gerät.', 'Always, unless the microphone is muted. Detected on this PC; no sound leaves it before that.')),
+      c.wake ? pick('wake_word', [['', L('Wie beim Assistenten eingestellt', 'As set for the assistant')], ...(n.words || [])], null, L('Wort', 'Word')) : null,
+      c.wake ? pick('wake_level', [[0.35, L('Hoch (hört leichter, eher Fehlalarme)', 'High (hears easily, more false alarms)')], [0.5, 'Normal'], [0.75, L('Niedrig', 'Low')]], null, L('Empfindlichkeit', 'Sensitivity')) : null,
+      n.ear ? el('p', { className: 'h' }, n.ear) : null),
     el('section', {}, el('h2', {}, 'PC'),
       keyField('hotkey', L('Taste zum Sprechen', 'Key to talk')), keyField('hotkey_type', L('Taste zum Schreiben', 'Key to type')),
       n.keyError ? el('p', { className: 'err' }, L('Schon von einem anderen Programm belegt: ', 'Already used by another program: ') + nice(n.keyError)) : null,

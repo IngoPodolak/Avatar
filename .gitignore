@@ -5,3 +5,4 @@ node_modules/
 desktop/node_modules/
 desktop/dist/
 desktop/test/out/
+desktop/ear/ort/

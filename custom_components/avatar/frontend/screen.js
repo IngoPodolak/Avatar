@@ -39,7 +39,7 @@ class Link{
 // ---- Seite
 let cfg={},ind,conf,ha,busy=Promise.resolve(),away;
 const link=new Link({
- async up(){tell({link:'up'});try{ha=await link.call({type:'get_config'})}catch{}link.words((ha?.language||'de').split('-')[0]).then(paint);mics();link.call({type:'assist_pipeline/pipeline/list'}).then(r=>tell({pipelines:r.pipelines.map(p=>[p.id,p.name])})).catch(()=>{});if(cfg.relay)return;
+ async up(){tell({link:'up'});try{ha=await link.call({type:'get_config'})}catch{}link.words((ha?.language||'de').split('-')[0]).then(paint);mics();link.call({type:'assist_pipeline/pipeline/list'}).then(r=>tell({preferred:r.preferred_pipeline,pipelines:r.pipelines.map(p=>[p.id,p.name,p.wake_word_id||''])})).catch(()=>{});if(cfg.relay)return;
   try{await link.call({type:'avatar/subscribe',display:cfg.display||'desktop',bell:cfg.bell||''},take)}catch(e){tell({link:e.code=='unknown_command'?'missing':'error',message:e.message})}},
  down(why){tell({link:why})},states:()=>paint()});
 const paint=()=>{if(ind)ind.hass=link.hass(ha)};
@@ -61,6 +61,7 @@ function remoteMic(){window.avatarMic=host?.micStart&&cfg.ears!='google'?{async 
 async function mics(){if(!host?.hit)return;const M=await import(BASE+'mic.js');if(cfg.mic!=null)M.setMic(cfg.mic);tell({mics:await M.listMics().catch(()=>[])})}
 const options=()=>({hold:8,blur:false,look:'dark',...cfg});
 
+const inTalk=i=>!!(i?.open_&&i.ctx.kind=='talk'&&(i.live||i.w.dataset.st!='idle'));
 // Der App melden, was zu sehen ist: danach richtet sie Fenster, Mausklicks und Ton
 let last='',rt,r2;
 function report(){clearTimeout(rt);rt=setTimeout(measure,16);clearTimeout(r2);r2=setTimeout(measure,600)}
@@ -88,7 +89,7 @@ async function command(c,x){if(c=='config'){const was=cfg.ears;cfg={...cfg,...js
  if(c=='ask'&&link.up)return(await indoor()).ask(x,false);if(c=='net')return link.now();if(c=='message')return take(json(x));if(c=='close')return ind?.close();if(c=='key')return ind?.open_&&key.press(x);if(c=='heard'){const f=heard;heard=null;return f?.(json(x))}
  if(!link.up){link.now();tell({refused:link.bad?'auth':'offline'});return}
  for(let n=0;!conf&&n<40;n++)await new Promise(r=>setTimeout(r,100));
- const i=await indoor();if(c=='toggle'&&i.open_&&i.ctx.kind=='talk')return i.close();if(c=='test')return link.call({type:'call_service',domain:'avatar',service:'show',service_data:{display:cfg.display,message:x||'Guten Tag. Ich bin jetzt auch hier für Sie da.',mood:'f',gesture:'invite'}});await host?.wake?.();await sized();if(conf)await link.watch(rooms(conf));c=='type'?i.type():i.start();report();probe(i)}
+ const i=await indoor();if(c=='toggle'&&i.open_&&i.ctx.kind=='talk')return i.close();if(c=='wake'&&inTalk(i))return;if(c=='test')return link.call({type:'call_service',domain:'avatar',service:'show',service_data:{display:cfg.display,message:x||'Guten Tag. Ich bin jetzt auch hier für Sie da.',mood:'f',gesture:'invite'}});await host?.wake?.();await sized();if(conf)await link.watch(rooms(conf));c=='type'?i.type():i.start();report();probe(i)}
 // Fehlersuche: beim ersten Öffnen kurz Lage der Figur und Bildrate ins Protokoll (Fernseher meldet es an Home Assistant)
 let probed=0;function probe(i){if(probed++)return;let n=0,fr=0;const cnt=()=>{fr++;if(n<=24)requestAnimationFrame(cnt)};requestAnimationFrame(cnt);const iv=setInterval(()=>{const e=i.stage?.en,f=v=>(+v||0).toFixed(2);console.log('[avatar] probe',n,'fps',fr*2,'root',f(e?.root?.rotation?.y),'rot',(e?.rot||[]).map(f).join('/'),'cam',(e?.cam?.position?.toArray?.()||[]).map(v=>(+v).toFixed(1)).join('/'),'scat',f(e?.U?.scat?.value));fr=0;if(++n>24)clearInterval(iv)},500)}
 window.avatarCommand=(c,x)=>command(c,x).catch(e=>{console.error('Avatar',e);tell({error:String(e?.message||e)})});
