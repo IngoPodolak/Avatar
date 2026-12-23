@@ -23,9 +23,15 @@ cfg.update({
 })
 cfg["background_paths_duplication_rate"] = [1] * len(cfg["background_paths"])
 yaml.safe_dump(cfg, open("model.yaml", "w"))
+# Ähnliche Wörter immer zur ersten Schreibweise suchen: Sie muss im englischen Wörterbuch stehen, denn
+# das Modell, das openWakeWord für unbekannte Wörter herunterlädt, gibt es nicht mehr
+tool = "openwakeword/openwakeword/train.py"
+code = open(tool).read()
+assert code.count("input_text=target_phrase,") == 2
+open(tool, "w").write(code.replace("input_text=target_phrase,", 'input_text=config["target_phrase"][0],'))
 for step in ("--generate_clips", "--augment_clips", "--train_model"):
     # Training schreibt zuerst das ONNX-Modell; scheitert nur die Umwandlung nach TFLite, machen wir unten weiter
-    r = subprocess.run([sys.executable, "openwakeword/openwakeword/train.py", "--training_config", "model.yaml", step])
+    r = subprocess.run([sys.executable, tool, "--training_config", "model.yaml", step])
     if r.returncode and not (step == "--train_model" and os.path.exists(f"model/{name}.onnx")):
         sys.exit(r.returncode)
 
