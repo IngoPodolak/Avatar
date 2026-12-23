@@ -70,6 +70,7 @@ function load() {
 function link(s) {
   if (now.link === s) return;
   now.link = s;
+  if (s !== 'up') micLight(false);
   if (s !== 'up' && now.open) shown(false);
   menu(); changed();
 }
@@ -103,9 +104,23 @@ ipcMain.handle('page:token', (e) => (page(e) ? auth.token() : null));
 ipcMain.handle('page:wake', (e) => { if (page(e)) shown(true); });
 ipcMain.on('page:hit', (e, on) => { if (page(e) && !LINUX && now.open) win.setIgnoreMouseEvents(!on, { forward: true }); });
 ipcMain.on('page:face', (e, url) => { if (page(e) && url.startsWith('data:image/png')) { now.face = url; changed(); } });
+// ---- Mikrofon-Licht: QuadCastSync (falls installiert) leuchtet während eines Gesprächs in eigener Farbe
+let micOn = false;
+function micLight(on) {
+  if (process.platform !== 'win32' || on === micOn) return;
+  micOn = on;
+  const exe = [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)
+    .flatMap((d) => [path.join(d, 'Programs', 'QuadCastSync', 'QuadCastSync.exe'), path.join(d, 'QuadCastSync', 'QuadCastSync.exe')])
+    .find((f) => { try { return fs.existsSync(f); } catch { return false; } });
+  if (!exe) return;
+  try { require('child_process').spawn(exe, ['avatar', on ? 'on' : 'off'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch {}
+}
+app.on('before-quit', () => micLight(false));
+
 ipcMain.on('page:state', (e, text) => {
   if (!page(e)) return;
   const s = JSON.parse(text);
+  if ('open' in s) micLight(!!s.open && ('talk' in s ? !!s.talk : !!s.keys && s.state !== 'idle'));
   if (s.link) link(s.link);
   if (s.refused) tray?.displayBalloon?.({ title: 'Avatar', content: L('Home Assistant ist gerade nicht erreichbar.', 'Home Assistant cannot be reached right now.'), iconType: 'info' });
   for (const k of ['layouts', 'avatars', 'mics', 'pipelines']) if (s[k]) { now[k] = s[k]; menu(); changed(); }

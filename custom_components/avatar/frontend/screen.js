@@ -66,7 +66,7 @@ let last='',rt,r2;
 function report(){clearTimeout(rt);rt=setTimeout(measure,16);clearTimeout(r2);r2=setTimeout(measure,600)}
 function measure(){{if(!ind)return;const w=ind.w,open=!!ind.open_,st=open?w.dataset.st:'idle',full=open&&w.classList.contains('dm'),rects=[];
  if(open&&!full)for(const e of[ind.fig,ind.pn]){const r=e.getBoundingClientRect(),m=40;if(r.width)rects.push([Math.floor(r.x-m),Math.floor(r.y-m),Math.ceil(r.width+2*m),Math.ceil(r.height+2*m)])}
- const s=JSON.stringify({open,state:st,full,rects,keys:open&&(ind.ctx.kind=='talk'||!!ind.chips.children.length)});if(s!=last){last=s;host?.state?.(s)}}}
+ const s=JSON.stringify({open,state:st,full,rects,keys:open&&(ind.ctx.kind=='talk'||!!ind.chips.children.length),talk:open&&ind.ctx.kind=='talk'});if(s!=last){last=s;host?.state?.(s)}}}
 addEventListener('mousemove',e=>{if(!host?.hit)return;const t=ind?.open_&&ind.root.elementFromPoint(e.clientX,e.clientY);const on=!!t&&t!=ind.host;if(on!=hit)host.hit(hit=on)},{passive:true});
 let hit=false;
 
