@@ -103,6 +103,8 @@ Die App sitzt als Symbol im Tray und blendet den Avatar über allen Programmen e
 2. App starten, Adresse von Home Assistant eintragen und wie gewohnt anmelden.
 3. Klick auf das Symbol oder **Strg + Alt + A** startet ein Gespräch. Meldungen aus Automationen kommen mit `display: pc` an; den Namen änderst du in den Einstellungen.
 
+**Aktivierungswort:** Die App hört auf „Hey Jarvis“, solange das Mikrofon nicht stumm ist, und zeigt im Tray an, ob sie gerade zuhört. Das Wort erkennt der PC selbst mit den Modellen von [openWakeWord](https://github.com/dscripka/openWakeWord), die beim ersten Start geladen werden (Lizenz der Modelle: CC BY-NC-SA 4.0); vorher verlässt kein Ton das Gerät. Es gilt das Wort, das beim Assistenten in Home Assistant eingestellt ist, wenn die App es kennt; Wort, Empfindlichkeit und Ausschalter stehen in den Einstellungen. Einen eigenen Assistenten für den PC nimmt die App von selbst, wenn er so heißt wie der Bildschirm (anfangs „PC“).
+
 Die **Ansicht** ist fest wählbar oder dynamisch: Bei „Home Assistant entscheidet“ gelten die Regeln aus dem Avatar Studio, dort gibt es dafür die Bildschirmarten **PC-App** und **Fernseher**. Für `http` im Heimnetz gibt die App das Mikrofon selbst frei.
 
 Windows warnt beim ersten Start vor einem unbekannten Herausgeber, weil die App nicht kostenpflichtig signiert ist: **Weitere Informationen → Trotzdem ausführen**. Die Windows-App und das AppImage erneuern sich selbst. GNOME zeigt Tray-Symbole nur mit der Erweiterung *AppIndicator* (bei Ubuntu dabei). Unter Wayland legst du die Taste in den Systemeinstellungen mit dem Befehl `avatar-desktop --talk` an.

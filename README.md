@@ -92,7 +92,7 @@ Characters are rendered live in 3D. Use a mini PC (Intel N100 or better) or a st
 
 ## Desktop app (Windows and Linux)
 
-Lives in the tray and shows the avatar above all programs, without a browser. Download it from the [releases](../../releases/latest) (`.exe`, `.deb` or `.AppImage`), enter your Home Assistant address and sign in. Click the tray icon or press **Ctrl + Alt + A** to talk; automations reach it with `display: pc`. The appearance is either fixed or decided by the rules in Avatar Studio. The app is not signed, so Windows shows a warning on first start (*More info → Run anyway*).
+Lives in the tray and shows the avatar above all programs, without a browser. Download it from the [releases](../../releases/latest) (`.exe`, `.deb` or `.AppImage`), enter your Home Assistant address and sign in. Click the tray icon or press **Ctrl + Alt + A** to talk; automations reach it with `display: pc`. The appearance is either fixed or decided by the rules in Avatar Studio. It listens for “Hey Jarvis” unless the microphone is muted; the word is detected on the PC itself with [openWakeWord](https://github.com/dscripka/openWakeWord) models (downloaded on first start, licensed CC BY-NC-SA 4.0), and can be turned off. An assistant named like the display (“PC” by default) is used automatically. The app is not signed, so Windows shows a warning on first start (*More info → Run anyway*).
 
 ## License
 
