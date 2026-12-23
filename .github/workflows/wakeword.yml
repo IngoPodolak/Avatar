@@ -26,6 +26,12 @@ jobs:
         run: bash wakeword/setup.sh
       - name: Daten
         run: python wakeword/data.py
+      - name: Deutsche Stimmen und Sprache
+        run: |
+          python -m venv /tmp/piper && /tmp/piper/bin/pip install -q "piper-tts==1.9.2" scipy
+          for e in onnx onnx.json; do wget -q "https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/mls/medium/de_DE-mls-medium.$e"; done
+          /tmp/piper/bin/python -c "from piper import PiperVoice as P; v=P.load('de_DE-mls-medium.onnx'); print(v.config.num_speakers, v.phonemize('[[hˈeːj ˈaːɾɡəs]]'))"
+          python wakeword/german.py speech
       - name: Training
         run: python wakeword/train.py "${{ inputs.phrase }}" "${{ inputs.name }}" "${{ inputs.samples }}" "${{ inputs.steps }}"
       - name: In TFLite umwandeln (für die openWakeWord-App)
@@ -37,8 +43,9 @@ jobs:
         run: |
           mkdir -p custom_components/avatar/wakeword
           cp "out/${{ inputs.name }}.tflite" custom_components/avatar/wakeword/
+          mkdir -p wakeword/models && cp "out/${{ inputs.name }}.onnx" wakeword/models/   # für die PC-App
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add custom_components/avatar/wakeword && git commit -m "Aktivierungswort ${{ inputs.name }} neu trainiert" && git pull --rebase -q && git push
+          git add custom_components/avatar/wakeword wakeword/models && git commit -m "Aktivierungswort ${{ inputs.name }} neu trainiert" && git pull --rebase -q && git push
       - uses: actions/upload-artifact@v4
         if: always()
         with:

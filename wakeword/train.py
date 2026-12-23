@@ -21,6 +21,12 @@ cfg.update({
     "piper_sample_generator_path": "./piper-sample-generator",
     "output_dir": "./model",
 })
+german = os.path.exists("german_features.npy")
+if german:
+    cfg["feature_data_files"]["german"] = "german_features.npy"
+    cfg["false_positive_validation_data_path"] = "validation_all.npy"
+    cfg["batch_n_per_class"] = {"ACAV100M_sample": 1024, "german": 256, "adversarial_negative": 100, "positive": 100}
+    cfg.update({"layer_size": 128, "max_negative_weight": 3000})
 cfg["background_paths_duplication_rate"] = [1] * len(cfg["background_paths"])
 yaml.safe_dump(cfg, open("model.yaml", "w"))
 # Ähnliche Wörter immer zur ersten Schreibweise suchen: Sie muss im englischen Wörterbuch stehen, denn
@@ -28,13 +34,22 @@ yaml.safe_dump(cfg, open("model.yaml", "w"))
 tool = "openwakeword/openwakeword/train.py"
 code = open(tool).read()
 assert code.count("input_text=target_phrase,") == 2
-open(tool, "w").write(code.replace("input_text=target_phrase,", 'input_text=config["target_phrase"][0],'))
+code = code.replace("input_text=target_phrase,", 'input_text=config["target_phrase"][0],')
+# Die eigenen ähnlichen Wörter kämen sonst nur je einmal vor; hier etwa jedes fünfte Beispiel
+code = code.replace('adversarial_texts = config["custom_negative_phrases"]', 'adversarial_texts = config["custom_negative_phrases"] * (config["n_samples"] // 4 // max(1, len(config["custom_negative_phrases"])))')
+assert code.count("generate_samples(text=adversarial_texts,") == 2
+code = code.replace("generate_samples(text=adversarial_texts,", "generate_samples(text=list(np.random.permutation(adversarial_texts)),")
+open(tool, "w").write(code)
 for step in ("--generate_clips", "--augment_clips", "--train_model"):
     # Training schreibt zuerst das ONNX-Modell; scheitert nur die Umwandlung nach TFLite, machen wir unten weiter
     r = subprocess.run([sys.executable, tool, "--training_config", "model.yaml", step])
     if r.returncode and not (step == "--train_model" and os.path.exists(f"model/{name}.onnx")):
         sys.exit(r.returncode)
+    if step == "--generate_clips" and german:
+        subprocess.run(["/tmp/piper/bin/python", "wakeword/german.py", "clips", f"model/{name}"], check=True)
 
 os.makedirs("out", exist_ok=True)
 shutil.copy(f"model/{name}.onnx", "out/")
 print(os.listdir("out"))
+if german:
+    subprocess.run([sys.executable, "wakeword/german.py", "rate", f"model/{name}.onnx"])
