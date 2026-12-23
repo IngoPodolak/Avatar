@@ -14,7 +14,7 @@ from typing import Any
 from aiohttp import web
 import voluptuous as vol
 
-from homeassistant.components import frontend, panel_custom, tts, websocket_api
+from homeassistant.components import frontend, panel_custom, tts as ha_tts, websocket_api
 from homeassistant.components.ffmpeg import get_ffmpeg_manager
 from homeassistant.components.http import (
     KEY_HASS,
@@ -50,9 +50,11 @@ from .const import (
 from .converse import async_ask, persona, sentences
 from .library import BUTTON, KINDS, RULE, Library, localize
 from .live import LiveSession, async_check
+from .talk import Talks
+from .talk_check import async_talk_check
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = ["switch"]
+PLATFORMS = ["conversation", "stt", "switch", "tts"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 # The shipped German recordings use this Piper voice, slightly deeper
@@ -119,6 +121,7 @@ class AvatarManager:
         self._last: dict[str, str] = {}
         self.live: dict[str, LiveSession] = {}
         self.live_log: deque[dict[str, Any]] = deque(maxlen=10)
+        self.talks = Talks(self)
 
     @property
     def language(self) -> str:
@@ -225,14 +228,14 @@ class AvatarManager:
             }
         if engine == "none":
             return None
-        resolved = tts.async_resolve_engine(self.hass, engine or None)
+        resolved = ha_tts.async_resolve_engine(self.hass, engine or None)
         if not resolved:
             return None
         options = dict(voice.get("options") or {})
         if voice.get("voice"):
             options["voice"] = voice["voice"]
         try:
-            stream = tts.async_create_stream(
+            stream = ha_tts.async_create_stream(
                 self.hass,
                 resolved,
                 language=voice.get("language") or self._tts_language(resolved),
@@ -247,17 +250,17 @@ class AvatarManager:
     async def async_sound(self, text: str) -> bytes | None:
         """Speak a text as raw 16 kHz sound, to test the hearing."""
         voice = self._recorded_voice(self.language) or {}
-        engine = tts.async_resolve_engine(self.hass, voice.get("engine"))
+        engine = ha_tts.async_resolve_engine(self.hass, voice.get("engine"))
         if not engine:
             return None
-        source = tts.generate_media_source_id(
+        source = ha_tts.generate_media_source_id(
             self.hass,
             text,
             engine,
             voice.get("language") or self._tts_language(engine),
             {"voice": voice["voice"]} if voice else None,
         )
-        _, data = await tts.async_get_media_source_audio(self.hass, source)
+        _, data = await ha_tts.async_get_media_source_audio(self.hass, source)
         process = await asyncio.create_subprocess_exec(
             get_ffmpeg_manager(self.hass).binary,
             *("-loglevel", "error", "-i", "-", "-f", "s16le", "-ar", "16000", "-ac", "1", "-"),
@@ -271,7 +274,7 @@ class AvatarManager:
         """Find the voice of the shipped recordings in an installed engine."""
         if lang != "de":
             return None
-        for entity in self.hass.data[tts.DATA_COMPONENT].entities:
+        for entity in self.hass.data[ha_tts.DATA_COMPONENT].entities:
             try:
                 voices = entity.async_get_supported_voices("de_DE") or []
             except Exception:  # noqa: BLE001
@@ -289,9 +292,9 @@ class AvatarManager:
     def _tts_language(self, engine: str) -> str | None:
         """Find the engine's language that matches the system language."""
         entity = self.hass.states.get(engine) and self.hass.data[
-            tts.DATA_COMPONENT
+            ha_tts.DATA_COMPONENT
         ].get_entity(engine)
-        provider = entity or self.hass.data[tts.DATA_TTS_MANAGER].providers.get(engine)
+        provider = entity or self.hass.data[ha_tts.DATA_TTS_MANAGER].providers.get(engine)
         if provider is None:
             return None
         full = self.hass.config.language.replace("_", "-").lower()
@@ -402,7 +405,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     )
     hass.http.register_view(AvatarUploadView())
     hass.http.register_view(AvatarScreenView(version))
-    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready, ws_tool):
+    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready, ws_tool, ws_talk_check):
         websocket_api.async_register_command(hass, command)
 
     async def show(call: ServiceCall) -> None:
@@ -460,6 +463,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AvatarConfigEntry) -> bo
         config={"version": version},
     )
     entry.async_on_unload(lambda: frontend.async_remove_panel(hass, PANEL))
+    entry.async_on_unload(manager.talks.close)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -626,6 +630,22 @@ async def ws_tool(hass, connection, msg):
         connection.send_error(msg["id"], "failed", str(err))
         return
     connection.send_result(msg["id"], getattr(result, "data", result))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/talk_check",
+        vol.Required("pipeline"): str,
+        vol.Required("say"): vol.All([str], vol.Length(min=1, max=5)),
+    }
+)
+@websocket_api.async_response
+async def ws_talk_check(hass, connection, msg):
+    """Talk through an assist pipeline as a satellite would, one sentence after the other."""
+    connection.send_result(
+        msg["id"], await async_talk_check(_manager(hass), msg["pipeline"], msg["say"])
+    )
 
 
 @websocket_api.require_admin

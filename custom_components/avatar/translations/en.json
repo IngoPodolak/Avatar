@@ -156,6 +156,21 @@
       "all_sensors": {
         "name": "Read all sensors"
       }
+    },
+    "conversation": {
+      "live": {
+        "name": "Live conversation"
+      }
+    },
+    "stt": {
+      "live": {
+        "name": "Live conversation"
+      }
+    },
+    "tts": {
+      "live": {
+        "name": "Live conversation"
+      }
     }
   }
 }

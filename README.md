@@ -70,11 +70,15 @@ Placeholders such as `{name}` in a text are filled with `variables: {name: Max}`
 
 > **Security:** anyone at the door can press the buttons. Only open a parcel box if a delivery is expected and the box is empty, and keep front doors out of such automations.
 
+### Live conversation on voice devices without a screen
+
+Voice satellites (Voice PE, converted Echos and others) can hold the same live conversation. Create an assistant under **Settings → Voice assistants**, choose **Avatar Live conversation** for speech-to-text, conversation agent and text-to-speech, and assign it to the device. After the wake word the device keeps listening after each answer until you say goodbye or stay silent for about 9 seconds.
+
 ### History and internet
 
 The avatar can look into the past of every device that is exposed to the voice assistant: consumption, former values, switching times. Numbers with long-term statistics go back years, everything else as far as the recorder keeps it (10 days by default). This needs Home Assistant 2026.12 or newer and no settings; other assistants with "Device control" can use it too.
 
-The switch **Avatar Internet allowed** (also in Avatar Studio → Settings) decides whether he may search the internet. It is off by default. The search uses Google Search through your **Google Gemini** integration; depending on your plan it may not be available or cost something. Only the question is sent to the search, not the state of your home.
+The switch **Avatar Internet allowed** (also in Avatar Studio → Settings) decides whether he may search the internet. It is off by default. The search uses Google Search through the Live models of your **Google Gemini** integration, for which Google also offers it on the free tier. Only the question is sent to the search, not the state of your home.
 
 The switch **Avatar Read all sensors** lets him look up every sensor and device, also those that are not exposed. This is for reading only and keeps the list sent to the AI short. Consumption and production come from the energy dashboard.
 

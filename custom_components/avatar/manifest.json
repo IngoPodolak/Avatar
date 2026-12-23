@@ -9,6 +9,7 @@
     "google_generative_ai_conversation",
     "llm",
     "recorder",
+    "stt",
     "tts"
   ],
   "codeowners": [
@@ -26,5 +27,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/IngoPodolak/Avatar/issues",
   "single_config_entry": true,
-  "version": "0.4.14"
+  "version": "0.4.15"
 }

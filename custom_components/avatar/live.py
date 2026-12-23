@@ -115,9 +115,10 @@ class LiveSession:
         persona: str,
         language: str,
         history: str = "",
+        device_id: str | None = None,
     ) -> None:
         """Initialize."""
-        self.history = history
+        self.history, self.device_id = history, device_id
         self.hass, self.send, self.context = hass, send, context
         self.pipeline, self.voice, self.model = pipeline, voice, model
         self.persona, self.language = persona, language
@@ -185,7 +186,7 @@ class LiveSession:
             text="",
             context=self.context,
             conversation_id=None,
-            device_id=None,
+            device_id=self.device_id,
             satellite_id=None,
             language=self.language,
             agent_id=GOOGLE,
@@ -369,6 +370,55 @@ class LiveSession:
             await session.send_tool_response(
                 function_responses=[{"id": call.id, "name": call.name, "response": response}]
             )
+
+
+async def async_search(client: Any, question: str, system: str) -> tuple[str, list[str]]:
+    """Search the internet with a Live model; Google offers this without paying.
+
+    A line of its own: neither the home nor the conversation is part of it.
+    """
+    global _SEARCHER  # noqa: PLW0603
+    models = await async_live_models(client)
+    # The model that worked last, then the ones whose free search is documented
+    order = [_SEARCHER, *(m for m in models if m.startswith("gemini-3.1")), *models]
+    last: Exception | None = None
+    for model in dict.fromkeys(m for m in order if m in models):
+        text, sources = "", []
+        try:
+            async with (
+                asyncio.timeout(20),
+                client.aio.live.connect(
+                    model=model,
+                    config={
+                        "response_modalities": ["AUDIO"],
+                        "system_instruction": system,
+                        "tools": [{"google_search": {}}],
+                        "output_audio_transcription": {},
+                    },
+                ) as session,
+            ):
+                await session.send_realtime_input(text=question)
+                async for message in session.receive():
+                    if not (content := message.server_content):
+                        continue
+                    if content.output_transcription and content.output_transcription.text:
+                        text += content.output_transcription.text
+                    if info := content.grounding_metadata:
+                        sources += [
+                            c.web.title for c in info.grounding_chunks or [] if c.web and c.web.title
+                        ]
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.info("Internet search with %s failed: %s", model, err)
+            last = err
+            if not text:
+                continue
+        if text.strip():
+            _SEARCHER = model
+            return text.strip(), list(dict.fromkeys(sources))[:5]
+    raise last or LiveError("no_model")
+
+
+_SEARCHER = ""
 
 
 class _NotOpened(Exception):

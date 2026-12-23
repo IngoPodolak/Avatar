@@ -166,11 +166,15 @@ triggers:
 >
 > **Gesichtserkennung:** Speichere nur Personen, die zugestimmt haben, und richte die Kamera möglichst nur auf dein Grundstück.
 
+### Live-Gespräch auf Sprachgeräten ohne Bildschirm
+
+Ein Echo mit neuer Software, Voice PE und andere Sprachsatelliten können dasselbe Live-Gespräch führen. Lege unter **Einstellungen → Sprachassistenten** einen Assistenten an und wähle bei Spracherkennung, Konversation und Sprachausgabe jeweils **Avatar Live-Gespräch**; ordne ihn dann dem Gerät zu. Nach dem Aktivierungswort hört das Gerät nach jeder Antwort von selbst weiter zu, bis du dich verabschiedest oder rund 9 Sekunden nichts sagst. Durchsagen spricht die Stimme deines bevorzugten Assistenten. Dazwischenreden geht nur mit dem Aktivierungswort, wenn das Gerät es während der Antwort hört.
+
 ### Verlauf und Internet
 
 Der Avatar kann bei allen Geräten in die Vergangenheit schauen, die für den Sprachassistenten freigegeben sind: Verbrauch, frühere Werte, Schaltzeiten. Zahlen mit Langzeitstatistik reichen Jahre zurück, alles andere so weit, wie der Recorder es aufhebt (normal 10 Tage). Das braucht Home Assistant 2026.12 oder neuer und keine Einstellung; auch andere Assistenten mit „Gerätesteuerung“ können es nutzen.
 
-Der Schalter **Avatar Internet erlaubt** (auch im Avatar Studio → Einstellungen) legt fest, ob er im Internet suchen darf. Er ist anfangs aus. Gesucht wird mit Google über deine **Google-Gemini-Integration**; je nach Tarif geht das nicht oder kostet etwas. An die Suche geht nur die Frage, nicht der Zustand deines Hauses.
+Der Schalter **Avatar Internet erlaubt** (auch im Avatar Studio → Einstellungen) legt fest, ob er im Internet suchen darf. Er ist anfangs aus. Gesucht wird mit Google über die Live-Modelle deiner **Google-Gemini-Integration**, für die Google die Suche auch im kostenlosen Tarif anbietet. An die Suche geht nur die Frage, nicht der Zustand deines Hauses.
 
 Der Schalter **Avatar Alle Sensoren lesen** lässt ihn jeden Sensor und jedes Gerät nachschlagen, auch nicht freigegebene. Das gilt nur zum Lesen und hält die Liste kurz, die an die KI geht. Verbrauch und Erzeugung kommen aus dem Energie-Dashboard.
 
