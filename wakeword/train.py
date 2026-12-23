@@ -3,11 +3,16 @@ import os, sys, subprocess, shutil, yaml
 
 phrase, name, samples, steps = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 cfg = yaml.safe_load(open("openwakeword/examples/custom_model.yml"))
+# Mehrere Schreibweisen mit | trennen; doppelt genannte kommen öfter vor
+phrases = [p.strip() for p in phrase.split("|") if p.strip()]
+near = ["august", "angus", "arcus", "argument", "agnes", "august ist", "arm", "abgas", "argon", "markus", "marcus", "fergus", "focus", "corpus"]
+if phrases[0].startswith("hey "):
+    near = ["hey " + w for w in near if " " not in w] + ["argus", "hey", "hey google", "hey jarvis", "hey siri", "hey guys", "hey are you", "hey our guest", "a bus", "hey art", "say august", "they argue", "hey argue"]
 cfg.update({
-    "target_phrase": [phrase], "model_name": name,
+    "target_phrase": phrases, "model_name": name,
     "n_samples": samples, "n_samples_val": max(500, samples // 4), "steps": steps,
     "target_accuracy": 0.7, "target_recall": 0.5, "layer_size": 64,
-    "custom_negative_phrases": ["august", "angus", "arcus", "argument", "agnes", "august ist", "arm", "abgas", "argon", "markus", "marcus", "fergus", "focus", "corpus"],
+    "custom_negative_phrases": near,
     "target_false_positives_per_hour": 0.3,
     "background_paths": [p for p in ["./audioset_16k", "./fma"] if os.path.isdir(p)],
     "false_positive_validation_data_path": "validation_set_features.npy",

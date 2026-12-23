@@ -2,7 +2,7 @@ name: Aktivierungswort trainieren
 on:
   workflow_dispatch:
     inputs:
-      phrase: { description: "Wort oder Satz (klein, englische Schreibweise der Aussprache)", default: "argus" }
+      phrase: { description: "Wort oder Satz (klein, englische Schreibweise der Aussprache; mehrere Schreibweisen mit | trennen)", default: "argus" }
       name: { description: "Dateiname des Modells", default: "argus" }
       samples: { description: "Anzahl künstlicher Sprachbeispiele", default: "10000" }
       steps: { description: "Trainingsschritte", default: "40000" }
