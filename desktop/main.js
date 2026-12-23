@@ -141,7 +141,12 @@ ipcMain.on('page:state', (e, text) => {
   if (!page(e)) return;
   const s = JSON.parse(text);
   if ('open' in s) micLight(!!s.open && ('talk' in s ? !!s.talk : !!s.keys && s.state !== 'idle'));
-  if (s.link) link(s.link);
+  if (s.link) {
+    link(s.link);
+    // Home Assistant antwortet, der Avatar darin noch nicht (Neustart): Seite später neu laden
+    clearTimeout(loadT);
+    if (s.link === 'missing' || s.link === 'error') loadT = setTimeout(load, 20000);
+  }
   if (s.refused) tray?.displayBalloon?.({ title: 'Avatar', content: L('Home Assistant ist gerade nicht erreichbar.', 'Home Assistant cannot be reached right now.'), iconType: 'info' });
   if (s.preferred) { preferred = s.preferred; hears = true; }
   if ('open' in s) talking = !!s.talk && s.state !== 'idle';

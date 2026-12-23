@@ -40,7 +40,8 @@ class Link{
 let cfg={},ind,conf,ha,busy=Promise.resolve(),away;
 const link=new Link({
  async up(){tell({link:'up'});try{ha=await link.call({type:'get_config'})}catch{}link.words((ha?.language||'de').split('-')[0]).then(paint);mics();link.call({type:'assist_pipeline/pipeline/list'}).then(r=>tell({preferred:r.preferred_pipeline,pipelines:r.pipelines.map(p=>[p.id,p.name,p.wake_word_id||''])})).catch(()=>{});if(cfg.relay)return;
-  try{await link.call({type:'avatar/subscribe',display:cfg.display||'desktop',bell:cfg.bell||''},take)}catch(e){tell({link:e.code=='unknown_command'?'missing':'error',message:e.message})}},
+  // Nach einem Neustart antwortet Home Assistant schon, bevor der Avatar geladen ist: dann weiter fragen
+  const s=link.socket;for(let bad=false;link.up&&s==link.socket;)try{await link.call({type:'avatar/subscribe',display:cfg.display||'desktop',bell:cfg.bell||''},take);if(bad)tell({link:'up'});return}catch(e){if(e.code=='lost')return;bad=true;tell({link:e.code=='unknown_command'?'missing':'error',message:e.message});await new Promise(r=>setTimeout(r,5000))}},
  down(why){tell({link:why})},states:()=>paint()});
 const paint=()=>{if(ind)ind.hass=link.hass(ha)};
 const rooms=c=>[...new Set((c?.rules||[]).map(r=>r.when?.entity).filter(Boolean))];

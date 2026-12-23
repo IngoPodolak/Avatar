@@ -28,12 +28,15 @@ const srv = http.createServer((q, r) => {
     process.exit(r && r.visible && r.link === 'up' && r.tray && r.woken && r.talking && r.pipeline === 'b' && (r.typed ?? 'ha') === 'ha' ? 0 : 1);
   });
 });
+let early = false;
 new WebSocketServer({ server: srv, path: '/api/websocket' }).on('connection', (s) => {
   const send = (m) => s.send(JSON.stringify(m));
   send({ type: 'auth_required' });
   s.on('message', (b) => {
     const m = JSON.parse(b);
     if (m.type === 'auth') return send({ type: 'auth_ok' });
+    // Wie nach einem Neustart: Der Avatar ist beim ersten Fragen noch nicht geladen
+    if (m.type === 'avatar/subscribe' && !early) { early = true; return send({ id: m.id, type: 'result', success: false, error: { code: 'unknown_command', message: 'Unknown command.' } }); }
     send({ id: m.id, type: 'result', success: true, result: m.type === 'get_config' ? { language: 'de' } : m.type.endsWith('pipeline/list') ? { preferred_pipeline: 'a', pipelines: [{ id: 'a', name: 'Haus', wake_word_id: 'hey_mycroft' }, { id: 'b', name: 'PC', wake_word_id: 'hey_jarvis' }] } : {} });
     if (m.type !== 'avatar/subscribe') return;
     const ev = (event) => send({ id: m.id, type: 'event', event });
