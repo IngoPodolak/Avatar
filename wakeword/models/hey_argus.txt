@@ -1,0 +1,19 @@
+model/v32_1500.onnx (12.6 h Sprache)
+  0.35: 58% erkannt, 4.37 Fehlalarme/h
+  0.5: 57% erkannt, 3.97 Fehlalarme/h
+  0.75: 56% erkannt, 2.54 Fehlalarme/h
+  0.9: 54% erkannt, 1.75 Fehlalarme/h
+  bei höchstens 0.3 Fehlalarmen/h: Schwelle 0.99, 42% erkannt
+model/v64_1000.onnx (12.6 h Sprache)
+  0.35: 61% erkannt, 8.02 Fehlalarme/h
+  0.5: 60% erkannt, 6.75 Fehlalarme/h
+  0.75: 58% erkannt, 4.84 Fehlalarme/h
+  0.9: 57% erkannt, 3.49 Fehlalarme/h
+  bei höchstens 0.3 Fehlalarmen/h: Schwelle 1.00, 0% erkannt
+model/v128_500.onnx (12.6 h Sprache)
+  0.35: 65% erkannt, 32.55 Fehlalarme/h
+  0.5: 64% erkannt, 26.67 Fehlalarme/h
+  0.75: 63% erkannt, 18.73 Fehlalarme/h
+  0.9: 61% erkannt, 12.46 Fehlalarme/h
+  bei höchstens 0.3 Fehlalarmen/h: Schwelle 1.00, 0% erkannt
+Gewählt: model/v32_1500.onnx
