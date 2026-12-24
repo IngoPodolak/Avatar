@@ -103,7 +103,7 @@ Die App sitzt als Symbol im Tray und blendet den Avatar über allen Programmen e
 2. App starten, Adresse von Home Assistant eintragen und wie gewohnt anmelden.
 3. Klick auf das Symbol oder **Strg + Alt + A** startet ein Gespräch. Meldungen aus Automationen kommen mit `display: pc` an; den Namen änderst du in den Einstellungen.
 
-**Aktivierungswort:** Die App hört auf „Hey Jarvis“, solange das Mikrofon nicht stumm ist, und zeigt im Tray an, ob sie gerade zuhört. Das Wort erkennt der PC selbst mit den Modellen von [openWakeWord](https://github.com/dscripka/openWakeWord), die beim ersten Start geladen werden (Lizenz der Modelle: CC BY-NC-SA 4.0); vorher verlässt kein Ton das Gerät. Es gilt das Wort, das beim Assistenten in Home Assistant eingestellt ist, wenn die App es kennt; Wort, Empfindlichkeit und Ausschalter stehen in den Einstellungen. Einen eigenen Assistenten für den PC nimmt die App von selbst, wenn er so heißt wie der Bildschirm (anfangs „PC“).
+**Aktivierungswort:** Die App hört auf „Hey Argus“ (englisch gesprochen) oder „Hey Jarvis“, solange das Mikrofon nicht stumm ist, und zeigt im Tray an, ob sie gerade zuhört. Das Wort erkennt der PC selbst mit den Modellen von [openWakeWord](https://github.com/dscripka/openWakeWord), „Hey Argus“ liegt bei, die übrigen Dateien werden beim ersten Start geladen (Lizenz der Modelle: CC BY-NC-SA 4.0); vorher verlässt kein Ton das Gerät. Es gilt das Wort, das beim Assistenten in Home Assistant eingestellt ist, wenn die App es kennt; Wort, Empfindlichkeit und Ausschalter stehen in den Einstellungen. Einen eigenen Assistenten für den PC nimmt die App von selbst, wenn er so heißt wie der Bildschirm (anfangs „PC“).
 
 Die **Ansicht** ist fest wählbar oder dynamisch: Bei „Home Assistant entscheidet“ gelten die Regeln aus dem Avatar Studio, dort gibt es dafür die Bildschirmarten **PC-App** und **Fernseher**. Für `http` im Heimnetz gibt die App das Mikrofon selbst frei.
 
@@ -173,6 +173,10 @@ triggers:
 ### Live-Gespräch auf Sprachgeräten ohne Bildschirm
 
 Ein Echo mit neuer Software, Voice PE und andere Sprachsatelliten können dasselbe Live-Gespräch führen. Lege unter **Einstellungen → Sprachassistenten** einen Assistenten an und wähle bei Spracherkennung, Konversation und Sprachausgabe jeweils **Avatar Live-Gespräch**; ordne ihn dann dem Gerät zu. Nach dem Aktivierungswort hört das Gerät nach jeder Antwort von selbst weiter zu, bis du dich verabschiedest oder rund 9 Sekunden nichts sagst. Durchsagen spricht die Stimme deines bevorzugten Assistenten. Dazwischenreden geht nur mit dem Aktivierungswort, wenn das Gerät es während der Antwort hört.
+
+### Aktivierungswort „Hey Argus“
+
+Das Modell liegt der Integration bei und wird beim Start nach `/share/openwakeword` kopiert. Starte danach die App **openWakeWord** neu, stelle dort **Trigger level** auf **2** (sonst meldet es sich öfter falsch) und wähle „hey argus“ beim Assistenten als Aktivierungswort. Am besten englisch aussprechen.
 
 ### Verlauf und Internet
 

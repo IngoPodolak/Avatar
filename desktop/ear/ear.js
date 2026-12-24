@@ -4,7 +4,7 @@ import { Spotter } from './spot.js';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./ort/', import.meta.url).href;
-let stream, ac, spot, cfg, state = '', busy = false, queue = [], zeros = 0, rest = 0, turn = 0, retryT, top = 0;
+let stream, ac, spot, cfg, state = '', busy = false, queue = [], zeros = 0, rest = 0, turn = 0, hits = 0, retryT, top = 0;
 const tell = (s, x) => { if (s !== state) { state = s; ear.state(s, x || ''); } };
 const bytes = async (n) => { const r = await fetch(`./model/${n}`); if (!r.ok) throw new Error('model'); return new Uint8Array(await r.arrayBuffer()); };
 
@@ -59,8 +59,9 @@ async function pump() {
       if (state === 'mute') tell('on', cfg.word);
       const score = await spot.feed(c);
       top = Math.max(score, top * 0.9);
-      if (rest > 0) { rest--; continue; }
-      if (score >= (cfg.threshold || 0.5)) { rest = 25; spot.reset(); ear.heard(Number(score.toFixed(2))); }
+      if (rest > 0) { rest--; hits = 0; continue; }
+      hits = score >= (cfg.threshold || 0.5) ? hits + 1 : 0;
+      if (hits >= (cfg.hits || 1)) { rest = 25; hits = 0; spot.reset(); ear.heard(Number(score.toFixed(2))); }
     }
   } catch (e) { console.error(e); } finally { busy = false; }
 }

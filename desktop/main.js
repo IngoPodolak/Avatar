@@ -108,7 +108,7 @@ function listen() {
   const c = store.load(), known = (w) => ears.WORDS.some(([k]) => k === w);
   const own = now.pipelines.find(([i]) => i === (pipeline() || preferred))?.[2];
   now.word = known(c.wake_word) ? c.wake_word : known(own) ? own : 'hey_jarvis';
-  ears.set(c.wake && now.link === 'up' ? { word: now.word, mic: now.mics.find(([i]) => i === c.mic)?.[1] || '', threshold: c.wake_level } : null);
+  ears.set(c.wake && now.link === 'up' ? { word: now.word, mic: now.mics.find(([i]) => i === c.mic)?.[1] || '', threshold: c.wake_level, hits: ears.hits(now.word) } : null);
 }
 const word = () => ears.WORDS.find(([k]) => k === now.word)?.[1] || '';
 const earText = () => ({ on: L(`Hört auf „${word()}“`, `Listening for “${word()}”`), mute: L('Mikrofon ist stumm', 'Microphone is muted'), mic: L('Kein Mikrofon gefunden', 'No microphone found'), model: L('Aktivierungswort konnte nicht geladen werden', 'Wake word could not be loaded') }[ears.state] || L('Aktivierungswort startet …', 'Wake word is starting …'));

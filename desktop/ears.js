@@ -8,6 +8,8 @@ const { pathToFileURL } = require('url');
 
 const OWW = 'https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/';
 const MODELS = {
+  // Eigenes Modell, liegt der App bei; es meldet sich seltener falsch, wenn es zweimal kurz hintereinander zustimmen muss
+  hey_argus: [null, null, 'Hey Argus', 2],
   mel: [OWW + 'melspectrogram.onnx', 'ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f'],
   emb: [OWW + 'embedding_model.onnx', '70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f'],
   hey_jarvis: [OWW + 'hey_jarvis_v0.1.onnx', '94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb', 'Hey Jarvis'],
@@ -20,6 +22,7 @@ const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript'
 protocol.registerSchemesAsPrivileged([{ scheme: 'avatar-ear', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 async function model(name) {
+  if (!MODELS[name][0]) return fs.readFileSync(path.join(__dirname, 'ear', name + '.onnx'));
   const [url, sha] = MODELS[name], f = path.join(app.getPath('userData'), 'wakeword', name + '.onnx');
   const good = (b) => crypto.createHash('sha256').update(b).digest('hex') === sha;
   try { const b = fs.readFileSync(f); if (good(b)) return b; } catch { /* noch nicht geladen */ }
@@ -34,7 +37,7 @@ async function model(name) {
 }
 
 let win, order = null, ready = false, told = '';
-const ears = { WORDS, state: 'off', info: '' };
+const ears = { WORDS, hits: (w) => MODELS[w]?.[3] || 1, state: 'off', info: '' };
 ears.is = (wc) => !!win && wc === win.webContents;
 ears.init = (heard, changed) => {
   protocol.handle('avatar-ear', async (q) => {

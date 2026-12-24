@@ -14,8 +14,8 @@ const srv = http.createServer((q, r) => {
 }).listen(18123, '127.0.0.1', () => {
   fs.mkdirSync(out + '/profile', { recursive: true });
   fs.writeFileSync(out + '/profile/config.json', JSON.stringify({ url: 'http://127.0.0.1:18123', login: { safe: false, value: 'x' }, screen: 'main' }));
-  // Das falsche Mikrofon: 24 s Stille mit leisem Rauschen, dann „Hey Jarvis“
-  const wav = fs.readFileSync(path.join(__dirname, 'hey_jarvis.wav')), voice = wav.subarray(44), quiet = (sec) => { const b = Buffer.alloc(sec * 32000); for (let i = 0; i < b.length; i += 2) b.writeInt16LE(Math.round(Math.random() * 6 - 3), i); return b; };
+  // Das falsche Mikrofon: 24 s Stille mit leisem Rauschen, dann „Hey Argus“
+  const wav = fs.readFileSync(path.join(__dirname, 'hey_argus.wav')), voice = wav.subarray(44), quiet = (sec) => { const b = Buffer.alloc(sec * 32000); for (let i = 0; i < b.length; i += 2) b.writeInt16LE(Math.round(Math.random() * 6 - 3), i); return b; };
   const sound = Buffer.concat([quiet(24), voice, quiet(8)]), head = Buffer.from(wav.subarray(0, 44));
   head.writeUInt32LE(sound.length + 36, 4); head.writeUInt32LE(sound.length, 40);
   fs.writeFileSync(out + '/mic.wav', Buffer.concat([head, sound]));
@@ -25,7 +25,7 @@ const srv = http.createServer((q, r) => {
     clearTimeout(t);
     for (const f of ['page.log', 'state.log', 'result.json']) if (fs.existsSync(`${out}/${f}`)) console.log(f + '\n' + fs.readFileSync(`${out}/${f}`, 'utf8'));
     const r = fs.existsSync(out + '/result.json') && JSON.parse(fs.readFileSync(out + '/result.json'));
-    process.exit(r && r.visible && r.link === 'up' && r.tray && r.woken && r.talking && r.pipeline === 'b' && (r.typed ?? 'ha') === 'ha' ? 0 : 1);
+    process.exit(r && r.visible && r.link === 'up' && r.tray && r.woken && r.word === 'hey_argus' && r.talking && r.pipeline === 'b' && (r.typed ?? 'ha') === 'ha' ? 0 : 1);
   });
 });
 let early = false;
@@ -37,7 +37,7 @@ new WebSocketServer({ server: srv, path: '/api/websocket' }).on('connection', (s
     if (m.type === 'auth') return send({ type: 'auth_ok' });
     // Wie nach einem Neustart: Der Avatar ist beim ersten Fragen noch nicht geladen
     if (m.type === 'avatar/subscribe' && !early) { early = true; return send({ id: m.id, type: 'result', success: false, error: { code: 'unknown_command', message: 'Unknown command.' } }); }
-    send({ id: m.id, type: 'result', success: true, result: m.type === 'get_config' ? { language: 'de' } : m.type.endsWith('pipeline/list') ? { preferred_pipeline: 'a', pipelines: [{ id: 'a', name: 'Haus', wake_word_id: 'hey_mycroft' }, { id: 'b', name: 'PC', wake_word_id: 'hey_jarvis' }] } : {} });
+    send({ id: m.id, type: 'result', success: true, result: m.type === 'get_config' ? { language: 'de' } : m.type.endsWith('pipeline/list') ? { preferred_pipeline: 'a', pipelines: [{ id: 'a', name: 'Haus', wake_word_id: 'hey_mycroft' }, { id: 'b', name: 'PC', wake_word_id: 'hey_argus' }] } : {} });
     if (m.type !== 'avatar/subscribe') return;
     const ev = (event) => send({ id: m.id, type: 'event', event });
     ev({ type: 'config', version: V, rules: [], avatar: argus, avatars });
