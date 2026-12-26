@@ -684,7 +684,7 @@ async def ws_live_check(hass, connection, msg):
     {
         vol.Required("type"): "avatar/tool",
         vol.Required("tool"): vol.In(
-            ("avatar__get_history", "avatar__get_energy", "avatar__find_devices", "avatar__search_internet")
+            ("avatar__get_history", "avatar__get_energy", "avatar__find_devices", "avatar__search_internet", "avatar__whole_home")
         ),
         vol.Required("args"): dict,
     }

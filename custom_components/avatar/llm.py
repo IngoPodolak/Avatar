@@ -31,6 +31,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .live import async_search
+from .rooms import room_of
 
 _LOGGER = logging.getLogger(__name__)
 GOOGLE = "google_generative_ai_conversation"
@@ -109,6 +110,9 @@ def _words(text: str) -> list[str]:
 def _allowed(hass: HomeAssistant, assistant: str, state: State, everything: bool) -> bool:
     if async_should_expose(hass, assistant, state.entity_id):
         return True
+    # What is not exposed as a light is an LED or a display of some device
+    if state.domain == "light":
+        return False
     return everything and state.domain in READABLE and "geocoded" not in state.entity_id
 
 
@@ -526,6 +530,121 @@ class FindTool(Tool):
         return ToolResult(data=data)
 
 
+# Never garage doors, gates or awnings: they are covers, too
+SHUTTERS = {"blind", "curtain", "shade", "shutter"}
+ACTIONS = {
+    "open": ("cover", "open_cover"), "close": ("cover", "close_cover"),
+    "turn_on": ("light", "turn_on"), "turn_off": ("light", "turn_off"),
+}
+
+
+def _kind(hass: HomeAssistant, assistant: str, kind: str) -> list[State]:
+    """Return all exposed lamps or window shutters of the home."""
+    return [
+        s
+        for s in hass.states.async_all("light" if kind == "lights" else "cover")
+        if async_should_expose(hass, assistant, s.entity_id)
+        and (kind == "lights" or s.attributes.get("device_class") in SHUTTERS)
+    ]
+
+
+def _rooms_of(hass: HomeAssistant, states: list[State]) -> set[str]:
+    entities, out = er.async_get(hass), set()
+    for state in states:
+        if entry := entities.async_get(state.entity_id):
+            out.add(entry.area_id or room_of(hass, entry.device_id) or "")
+    return out - {""}
+
+
+class HouseTool(Tool):
+    """Move all shutters or switch all lamps of the home."""
+
+    name = f"{DOMAIN}__whole_home"
+    title = "Whole home"
+    description = (
+        "Opens or closes all window shutters of the home, or switches all its lamps. Only call it "
+        "when the person said that the whole home is meant or answered yes to that question."
+    )
+    annotations = ToolAnnotations(
+        read_only=False, destructive=False, idempotent=True, open_world=False
+    )
+    integration = DOMAIN
+    parameters = probatio.Schema(
+        {
+            probatio.Required(
+                "action", description="open and close move shutters, turn_on and turn_off lamps"
+            ): probatio.In(list(ACTIONS)),
+            probatio.Optional(
+                "percent", description="Brightness of the lamps, or how far shutters are open"
+            ): probatio.All(probatio.Coerce(int), probatio.Range(0, 100)),
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
+    ) -> ToolResult:
+        """Do it and tell what was moved."""
+        args = self.parameters(tool_input.tool_args)
+        domain, service = ACTIONS[args["action"]]
+        every = _kind(hass, llm_context.assistant, "lights" if domain == "light" else "shutters")
+        # Features of covers: 1 opens, 2 closes, 4 takes a position
+        need = 0
+        if domain == "cover":
+            need = 4 if "percent" in args else 1 if args["action"] == "open" else 2
+        ready = [
+            s
+            for s in every
+            if s.state != "unavailable"
+            and s.attributes.get("supported_features", 0) & need == need
+        ]
+        if not ready:
+            return _error("There is nothing of this kind that can be controlled")
+        data: dict[str, Any] = {"entity_id": [s.entity_id for s in ready]}
+        if (percent := args.get("percent")) is not None:
+            if domain == "cover":
+                service, data["position"] = "set_cover_position", percent
+            elif service == "turn_on":
+                data["brightness_pct"] = percent
+        await hass.services.async_call(
+            domain, service, data, blocking=True, context=llm_context.context
+        )
+        out: dict[str, Any] = {
+            "data": {
+                "success": [{"type": "entity", "id": s.entity_id, "name": s.name} for s in ready]
+            }
+        }
+        if gone := [s.name for s in every if s not in ready]:
+            out["not_reachable"] = gone
+        return ToolResult(data=out)
+
+
+def _room_prompt(hass: HomeAssistant, llm_context: LLMContext) -> str:
+    """Explain what counts as a lamp or shutter and what the room of the person lacks."""
+    text = (
+        " Lights and lamps are only the light devices in your list, never LEDs, displays or "
+        "rings of appliances. Shutters are only those of windows, never garage doors or gates."
+    )
+    room = room_of(hass, llm_context.device_id)
+    area = ar.async_get(hass).async_get_area(room) if room else None
+    if area is None:
+        return text
+    missing = [
+        kind
+        for kind in ("lights", "shutters")
+        if (found := _kind(hass, llm_context.assistant, kind))
+        and room not in _rooms_of(hass, found)
+    ]
+    if missing:
+        text += (
+            f" The room {area.name}, where the person is, has no {' and no '.join(missing)}. If "
+            "the person wants to control them without naming another room or device, do not call "
+            "any tool. Say in one sentence that there are none here and ask whether you should do "
+            "it in the whole home, for example in German: 'Hier gibt es keinen Rollladen. Soll "
+            f"ich alle im Haus öffnen?' Call {HouseTool.name} only after a yes."
+        )
+    return text
+
+
 class SearchTool(Tool):
     """Search the internet with the Google account of the Gemini integration."""
 
@@ -606,7 +725,7 @@ def async_get_tools(
     """Add the tools to the device control of all assistants."""
     if api_id != LLM_API_ASSIST or not hass.config_entries.async_loaded_entries(DOMAIN):
         return None
-    tools: list[Tool] = [HistoryTool(), EnergyTool(), SearchTool()]
+    tools: list[Tool] = [HistoryTool(), EnergyTool(), SearchTool(), HouseTool()]
     more = ""
     if setting(hass, "all_sensors"):
         tools.append(FindTool())
@@ -618,4 +737,4 @@ def async_get_tools(
         history=HistoryTool.name, energy=EnergyTool.name, search=SearchTool.name, all=more,
         now=f"{dt_util.now():%A, %Y-%m-%d %H:%M}",
     )
-    return LLMTools(tools=tools, prompt=prompt)
+    return LLMTools(tools=tools, prompt=prompt + _room_prompt(hass, llm_context))
