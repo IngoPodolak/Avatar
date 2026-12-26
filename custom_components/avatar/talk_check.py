@@ -12,9 +12,14 @@ from homeassistant.components.assist_pipeline import async_pipeline_from_audio_s
 from homeassistant.core import Context
 
 
-async def async_talk_check(manager: Any, pipeline: str, sentences: list[str]) -> list[dict[str, Any]]:
-    """Speak the sentences into the pipeline and measure the answers; an empty one is silence."""
-    hass, conversation, out = manager.hass, None, []
+async def async_talk_check(manager: Any, pipeline: str, sentences: list[str], device_id: str = "") -> list[dict[str, Any]]:
+    """Speak the sentences into the pipeline and measure the answers; an empty one is silence.
+
+    With a device the conversation takes place in its room, and the TV there shows it.
+    """
+    hass, conversation, out = manager.hass, f"avatar check {time.monotonic_ns()}", []
+    if device_id:
+        manager.talks.known = {conversation: device_id}
     for text in sentences:
         sound = await manager.async_sound(text) if text else b""
         start, result = time.monotonic(), {"asked": text}
@@ -80,6 +85,7 @@ async def async_talk_check(manager: Any, pipeline: str, sentences: list[str]) ->
                     stt_stream=microphone(),
                     pipeline_id=pipeline,
                     conversation_id=conversation,
+                    device_id=device_id or None,
                 )
                 await asyncio.gather(*jobs)
         except Exception as err:  # noqa: BLE001

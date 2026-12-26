@@ -53,7 +53,7 @@ ears.init = (heard, changed) => {
   ipcMain.on('ear:ready', from(() => { ready = true; win.webContents.send('ear:order', order); }));
   ipcMain.on('ear:state', from((s, x) => { ears.state = s; ears.info = x; changed(); }));
   ipcMain.on('ear:level', from((v, mic) => { if (mic != null) ears.mic = mic; else { ears.level = v; ears.at = Date.now(); } ears.onLevel?.(); }));
-  ipcMain.on('ear:heard', from((score) => { if (order) heard(score); }));
+  ipcMain.on('ear:heard', from((score, loud) => { if (order) heard(score, loud); }));
 };
 // c: { word, mic, threshold } oder null
 ears.set = (c) => {

@@ -97,7 +97,7 @@ function run(c) {
 }
 
 const page = (e) => win && e.sender === win.webContents && mine(e.senderFrame?.url || '');
-const CFG = ['display', 'layout', 'zoom', 'volume', 'quiet', 'talk', 'voice', 'voice_view', 'pipeline', 'live_voice', 'barge_in', 'follow_up', 'look', 'mic'];
+const CFG = ['display', 'layout', 'zoom', 'volume', 'quiet', 'talk', 'voice', 'voice_view', 'pipeline', 'live_voice', 'barge_in', 'follow_up', 'look', 'mic', 'wake'];
 // Eigener Assistent: der gewählte, sonst einer, der so heißt wie dieser Bildschirm (zum Beispiel „PC“)
 const pipeline = () => store.load().pipeline || now.pipelines.find(([, n]) => n.trim().toLowerCase() === store.load().display.trim().toLowerCase())?.[0] || '';
 const pageConfig = () => JSON.stringify({ device: 'desktop', ...Object.fromEntries(CFG.map((k) => [k, store.load()[k]])), pipeline: pipeline() });
@@ -116,12 +116,12 @@ function listen() {
 }
 const word = () => ears.WORDS.find(([k]) => k === now.word)?.[1] || '';
 const earText = () => ({ on: L(`Hört auf „${word()}“`, `Listening for “${word()}”`), mute: L('Mikrofon ist stumm', 'Microphone is muted'), mic: L('Kein Mikrofon gefunden', 'No microphone found'), model: L('Aktivierungswort konnte nicht geladen werden', 'Wake word could not be loaded') }[ears.state] || L('Aktivierungswort startet …', 'Wake word is starting …'));
-function heard(score) {
-  if (TEST) fs.appendFileSync(path.join(TEST, 'state.log'), JSON.stringify({ heard: now.word, score, talking }) + '\n');
+function heard(score, loud) {
+  if (TEST) fs.appendFileSync(path.join(TEST, 'state.log'), JSON.stringify({ heard: now.word, score, loud, talking }) + '\n');
   // Während eines Gesprächs hört der Avatar ohnehin zu
   if (talking || now.link !== 'up' || (!hears && now.open)) return;
   woken = true;
-  send(hears ? 'wake' : 'toggle');
+  send(hears ? 'wake' : 'toggle', hears ? JSON.stringify({ level: loud }) : null);
 }
 ipcMain.handle('page:config', (e) => (page(e) ? pageConfig() : '{}'));
 ipcMain.handle('page:token', (e) => (page(e) ? auth.token() : null));

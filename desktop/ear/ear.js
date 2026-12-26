@@ -12,6 +12,15 @@ function stop() { turn++; clearTimeout(retryT); stream?.getTracks().forEach((t) 
 // Welches Mikrofon steckt hinter „Standard“?
 const usual = async () => (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audioinput' && d.deviceId === 'default')?.label || '';
 let std = '';
+// Wie laut die Person gerade war (dB); gleiche Rechnung wie rooms.py, damit der Vergleich zwischen Geräten stimmt
+let parts = [];
+const db = (v) => 10 * Math.log10(Math.max(1, v * 32768 ** 2) / 32768 ** 2);
+function level() {
+  if (!parts.length) return -100;
+  const top5 = parts.slice(-14).sort((a, b) => b - a).slice(0, 5), quiet = [...parts].sort((a, b) => a - b)[Math.floor(parts.length / 5)];
+  const loud = db(top5.reduce((a, b) => a + b, 0) / top5.length);
+  return Number((loud + 0.3 * Math.max(0, loud - db(quiet))).toFixed(1));
+}
 async function open(label) {
   const audio = { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 };
   if (label) {
@@ -62,13 +71,17 @@ async function pump() {
       zeros = mute ? zeros + 1 : 0;
       if (zeros > 25) { if (state === 'on') { tell('mute'); spot.reset(); } continue; }
       if (state === 'mute') tell('on', cfg.word);
+      let e = 0;
+      for (const v of c) e += v * v;
+      parts.push(e / c.length);
+      if (parts.length > 50) parts.shift();
       const score = await spot.feed(c);
       // Bei zwei verlangten Treffern zählt der schwächere von zwei aufeinanderfolgenden
       const s = (cfg.hits || 1) > 1 ? Math.min(score, last) : score;
       last = score; peak = Math.max(peak, s);
       if (++n >= 12) { if (peak >= 0.05) ear.level(peak); n = 0; peak = 0; }
       if (rest > 0) { rest--; last = 0; continue; }
-      if (s >= (cfg.threshold || 0.5)) { ear.level(peak); rest = 25; last = 0; spot.reset(); ear.heard(Number(score.toFixed(2))); }
+      if (s >= (cfg.threshold || 0.5)) { ear.level(peak); rest = 25; last = 0; spot.reset(); ear.heard(Number(score.toFixed(2)), level()); }
     }
   } catch (e) { console.error(e); } finally { busy = false; }
 }

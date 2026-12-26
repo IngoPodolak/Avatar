@@ -4,5 +4,5 @@ contextBridge.exposeInMainWorld('ear', {
   ready: () => ipcRenderer.send('ear:ready'),
   state: (s, x) => ipcRenderer.send('ear:state', String(s), String(x)),
   level: (v, mic) => ipcRenderer.send('ear:level', Number(v), mic == null ? null : String(mic)),
-  heard: (score) => ipcRenderer.send('ear:heard', Number(score)),
+  heard: (score, loud) => ipcRenderer.send('ear:heard', Number(score), Number(loud)),
 });

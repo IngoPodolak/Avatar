@@ -171,6 +171,11 @@
       "live": {
         "name": "Live conversation"
       }
+    },
+    "wake_word": {
+      "nearest": {
+        "name": "Wake word, nearest device"
+      }
     }
   }
 }

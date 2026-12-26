@@ -136,6 +136,7 @@ async def async_ask(
     context: Context,
     pipeline_id: str | None,
     prompt: str | None,
+    device_id: str | None = None,
 ) -> dict[str, Any]:
     """Ask the agent of an Assist pipeline."""
     pipeline = async_get_pipeline(hass, pipeline_id or None)
@@ -159,6 +160,7 @@ async def async_ask(
             result = await conversation.async_converse(
                 hass, text, conversation_id, context, language, agent,
                 extra_system_prompt=prompt or None,
+                device_id=device_id,
             )
             response = result.response.as_dict()
             if response["response_type"] != "error":

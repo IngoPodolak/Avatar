@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from collections.abc import Callable
+from dataclasses import dataclass
 import logging
 from pathlib import Path
 import random
@@ -50,11 +51,12 @@ from .const import (
 from .converse import async_ask, persona, sentences
 from .library import BUTTON, KINDS, RULE, Library, localize
 from .live import LiveSession, async_check
+from .rooms import Referee, room_of, screen_device
 from .talk import Talks
 from .talk_check import async_talk_check
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = ["conversation", "stt", "switch", "tts"]
+PLATFORMS = ["conversation", "stt", "switch", "tts", "wake_word"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 # The shipped German recordings use this Piper voice, slightly deeper
@@ -109,6 +111,18 @@ def _side_words(side: str) -> dict[str, str]:
     }
 
 
+@dataclass
+class Screen:
+    """A page that shows the avatar."""
+
+    name: str
+    forward: Callable[[dict[str, Any]], None]
+    bell: str = ""
+    device: str | None = None
+    mirror: bool = False  # Shows what satellites in the same room say
+    wake: bool = False  # Listens for the wake word by itself
+
+
 class AvatarManager:
     """Connect actions, library, speech and displays."""
 
@@ -117,11 +131,17 @@ class AvatarManager:
         self.hass = hass
         self.version = version
         self.library = Library(hass)
-        self.displays: dict[Any, tuple[str, Any, str]] = {}
+        self.displays: dict[Any, Screen] = {}
+        self.referee = Referee(hass)
         self._last: dict[str, str] = {}
         self.live: dict[str, LiveSession] = {}
         self.live_log: deque[dict[str, Any]] = deque(maxlen=10)
         self.talks = Talks(self)
+
+    @property
+    def ears(self) -> int:
+        """Return how many screens listen for the wake word by themselves."""
+        return sum(screen.wake for screen in self.displays.values())
 
     @property
     def language(self) -> str:
@@ -333,8 +353,8 @@ class AvatarManager:
     def refresh(self) -> None:
         """Tell all screens about changed rules or avatars."""
         config = self.config()
-        for _, forward, _ in list(self.displays.values()):
-            forward(config)
+        for screen in list(self.displays.values()):
+            screen.forward(config)
 
     def answer(
         self, avatar: dict[str, Any], text: str, voice: dict[str, Any] | None
@@ -365,12 +385,13 @@ class AvatarManager:
         names = {slugify(d) for d in displays or []}
         count = 0
         made: dict[str, dict[str, Any]] = {}
-        for name, forward, bell in list(self.displays.values()):
+        for screen in list(self.displays.values()):
+            name, bell = screen.name, screen.bell
             # The studio's own test view only reacts when it is named
             if slugify(name) in names or (not names and name != "studio_test"):
                 if (side := self.side(bell)) not in made:
                     made[side] = make(side)
-                forward(made[side])
+                screen.forward(made[side])
                 count += 1
         return count
 
@@ -405,7 +426,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     )
     hass.http.register_view(AvatarUploadView())
     hass.http.register_view(AvatarScreenView(version))
-    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready, ws_tool, ws_talk_check):
+    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready, ws_tool, ws_talk_check, ws_wake, ws_rooms):
         websocket_api.async_register_command(hass, command)
 
     async def show(call: ServiceCall) -> None:
@@ -473,6 +494,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: AvatarConfigEntry) -> b
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
+async def async_remove_config_entry_device(hass: HomeAssistant, entry: AvatarConfigEntry, device: Any) -> bool:
+    """Screens that are no longer used may be removed."""
+    used = {screen.device for screen in entry.runtime_data.displays.values()}
+    return device.id not in used and (DOMAIN, entry.entry_id) not in device.identifiers
+
+
 def _manager(hass: HomeAssistant) -> AvatarManager:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
@@ -487,6 +514,8 @@ def _manager(hass: HomeAssistant) -> AvatarManager:
         vol.Required("type"): "avatar/subscribe",
         vol.Optional("display", default=""): str,
         vol.Optional("bell", default=""): vol.In(("", *BELL_SIDES)),
+        vol.Optional("mirror", default=False): bool,
+        vol.Optional("wake", default=False): bool,
     }
 )
 @callback
@@ -499,10 +528,52 @@ def ws_subscribe(hass, connection, msg):
     def forward(message: dict[str, Any]) -> None:
         connection.send_message(websocket_api.event_message(msg["id"], message))
 
-    manager.displays[key] = (msg["display"], forward, msg["bell"])
+    manager.displays[key] = Screen(
+        msg["display"], forward, msg["bell"], _device(hass, msg["display"]), msg["mirror"], msg["wake"]
+    )
     connection.subscriptions[msg["id"]] = lambda: manager.displays.pop(key, None)
     connection.send_result(msg["id"], {"version": manager.version})
     forward(manager.config())
+
+
+def _device(hass: HomeAssistant, display: str) -> str | None:
+    """Return the device of a screen: it knows the room."""
+    return screen_device(hass, hass.config_entries.async_loaded_entries(DOMAIN)[0], display)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/wake",
+        vol.Optional("display", default=""): str,
+        vol.Required("level"): vol.All(vol.Coerce(float), vol.Range(-200, 200)),
+    }
+)
+@websocket_api.async_response
+async def ws_wake(hass, connection, msg):
+    """A screen heard the wake word: may it answer, or was another device closer?"""
+    manager = _manager(hass)
+    others = manager.referee.streams + max(0, manager.ears - 1)
+    won = await manager.referee.bid(msg["display"] or "screen", msg["level"], others)
+    connection.send_result(msg["id"], {"answer": won})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "avatar/rooms"})
+@callback
+def ws_rooms(hass, connection, msg):
+    """Return who heard the wake word lately and where the screens are."""
+    manager = _manager(hass)
+    connection.send_result(
+        msg["id"],
+        {
+            "heard": list(manager.referee.log),
+            "streams": manager.referee.streams,
+            "screens": [
+                {"name": s.name, "room": room_of(hass, s.device), "mirror": s.mirror, "wake": s.wake}
+                for s in manager.displays.values()
+            ],
+        },
+    )
 
 
 LIVE = {
@@ -511,6 +582,7 @@ LIVE = {
     vol.Optional("voice", default=""): vol.Match(r"^[A-Za-z]{0,30}$"),
     vol.Optional("model", default=""): vol.Match(r"^[a-z0-9.\-]{0,80}$"),
     vol.Optional("history", default=""): vol.All(str, vol.Length(max=4000)),
+    vol.Optional("display", default=""): str,
 }
 
 
@@ -531,6 +603,7 @@ def _live_session(hass, connection, msg, send) -> LiveSession:
         persona=prompt.replace("{name}", localize(avatar["name"], manager.language)),
         language=manager.language,
         history=msg["history"],
+        device_id=_device(hass, msg["display"]),
     )
 
 
@@ -638,13 +711,14 @@ async def ws_tool(hass, connection, msg):
         vol.Required("type"): "avatar/talk_check",
         vol.Required("pipeline"): str,
         vol.Required("say"): vol.All([str], vol.Length(min=1, max=5)),
+        vol.Optional("device_id", default=""): str,
     }
 )
 @websocket_api.async_response
 async def ws_talk_check(hass, connection, msg):
     """Talk through an assist pipeline as a satellite would, one sentence after the other."""
     connection.send_result(
-        msg["id"], await async_talk_check(_manager(hass), msg["pipeline"], msg["say"])
+        msg["id"], await async_talk_check(_manager(hass), msg["pipeline"], msg["say"], msg["device_id"])
     )
 
 
@@ -664,6 +738,7 @@ def ws_live_status(hass, connection, msg):
         vol.Optional("pipeline", default=""): str,
         vol.Optional("avatar", default=""): str,
         vol.Optional("voice", default="avatar"): vol.In(("avatar", "assistant", "none")),
+        vol.Optional("display", default=""): str,
     }
 )
 @websocket_api.async_response
@@ -682,6 +757,7 @@ async def ws_ask(hass, connection, msg):
             connection.context(msg),
             msg["pipeline"],
             prompt.replace("{name}", name),
+            _device(hass, msg["display"]),
         )
     except (HomeAssistantError, ValueError, KeyError) as err:
         _LOGGER.warning("The assistant did not answer: %s", err)
@@ -713,7 +789,7 @@ def ws_library(hass, connection, msg):
             "language": manager.language,
             "persona": persona(manager.language),
             "version": manager.version,
-            "displays": sorted({n or "" for n, *_ in manager.displays.values()}),
+            "displays": sorted({s.name or "" for s in manager.displays.values()}),
         },
     )
 

@@ -171,6 +171,11 @@
       "live": {
         "name": "Live-Gespräch"
       }
+    },
+    "wake_word": {
+      "nearest": {
+        "name": "Aktivierungswort, nächstes Gerät"
+      }
     }
   }
 }

@@ -23,6 +23,7 @@ from .const import DOMAIN
 from .converse import persona
 from .library import localize
 from .live import LiveSession
+from .mirror import Mirror, open_mirror
 
 _LOGGER = logging.getLogger(__name__)
 RATE = 24000
@@ -79,6 +80,9 @@ class Turn:
         self.news = asyncio.Event()
         self.bye = self.taken = False
         self.created = time.monotonic()
+        self.mirror: Mirror | None = None
+        self.words: list[tuple[int, str]] = []  # Text and the piece of sound it belongs to
+        self.devices: list[str] = []
 
     def add(self, data: bytes) -> None:
         """Add a piece of the answer."""
@@ -95,12 +99,36 @@ class Turn:
 
     async def play(self) -> AsyncGenerator[bytes]:
         """Return the sound as it arrives; silence keeps the line open while Gemini looks up."""
+        if self.mirror:
+            self.mirror.playing += 1
+        try:
+            async for data in self._play():
+                yield data
+        finally:
+            if self.mirror:
+                self._show(len(self.sound))
+                self.mirror.send({"type": "turn", "devices": self.devices})
+                self.mirror.playing -= 1
+                if self.mirror.ending:
+                    self.mirror.end()
+
+    def _show(self, at: int, data: bytes | None = None) -> None:
+        """Let the TV speak the same words at the same time."""
+        if not self.mirror:
+            return
+        while self.words and self.words[0][0] <= at:
+            self.mirror.send({"type": "say", "text": self.words.pop(0)[1]})
+        if data:
+            self.mirror.sound(data)
+
+    async def _play(self) -> AsyncGenerator[bytes]:
         yield wav_header()
         at, sent, start = 0, 0, time.monotonic()
         while True:
             self.news.clear()
             while at < len(self.sound):
                 data = self.sound[at]
+                self._show(at, data)
                 at += 1
                 sent += len(data)
                 yield data
@@ -112,6 +140,9 @@ class Turn:
             except TimeoutError:
                 if sent / BYTES - (time.monotonic() - start) < 0.3:
                     sent += BYTES // 4
+                    # Silence in the middle of an answer also delays the lips
+                    if at and self.mirror:
+                        self.mirror.sound(bytes(BYTES // 4))
                     yield bytes(BYTES // 4)
         if not sent:
             yield bytes(BYTES // 5)
@@ -131,6 +162,7 @@ class Talk:
         self.ready = False
         self.used = time.monotonic()
         self.history: list[str] = []
+        self.mirror: Mirror | None = None
         self._timer: asyncio.TimerHandle | None = None
 
     def begin(self, context: Context, device_id: str | None) -> Turn:
@@ -140,6 +172,8 @@ class Talk:
         if self.turn and not self.turn.done.is_set():
             self.stale = self.turn.started.is_set()
             self.turn.finish()
+            if self.mirror:
+                self.mirror.send({"type": "interrupted"})
         self.turn = turn = Turn()
         self.manager.turns[turn.number] = turn
         if self.live is None or self.task is None or self.task.done():
@@ -148,6 +182,8 @@ class Talk:
             self.task = self.hass.async_create_background_task(
                 self.live.run(), "avatar live satellite"
             )
+            self.mirror = open_mirror(self.hass, self.manager.manager, device_id)
+        turn.mirror = self.mirror
         return turn
 
     def end(self, forget: bool = False) -> None:
@@ -161,6 +197,9 @@ class Talk:
         self.ready = self.stale = False
         if self.turn:
             self.turn.finish()
+        if self.mirror:
+            self.mirror.end()
+            self.mirror = None
         if forget:
             self.history.clear()
 
@@ -183,6 +222,10 @@ class Talk:
             # The answer is played slower than it arrives; then the person may speak again
             self._wait(turn.size / BYTES + 30)
 
+    def _show(self, message: dict[str, Any]) -> None:
+        if self.mirror:
+            self.mirror.send(message)
+
     @callback
     def hear(self, live: LiveSession, message: dict[str, Any]) -> None:
         """Take what Gemini says."""
@@ -191,6 +234,7 @@ class Talk:
         kind = message["type"]
         if kind == "ready":
             self.ready = True
+            self._show(message)
         elif kind in ("error", "end"):
             code = message.get("code") or message.get("reason", "")
             if kind == "error":
@@ -207,19 +251,24 @@ class Talk:
             return
         elif kind == "user":
             turn.asked += message["text"]
+            self._show(message)
         elif self.stale:
             return
         elif kind == "audio":
             turn.add(base64.b64decode(message["data"]))
         elif kind == "say":
             turn.said += message["text"]
+            turn.words.append((len(turn.sound), message["text"]))
         elif kind == "tool":
             turn.started.set()
+            self._show(message)
         elif kind == "bye":
             turn.bye = True
+            self._show(message)
             turn.started.set()
             self.hass.loop.call_later(2.5, self._finish, turn)
         elif kind == "turn" and turn.started.is_set():
+            turn.devices = message.get("devices") or []
             self._finish(turn)
 
 
@@ -231,6 +280,7 @@ class Talks:
         self.manager, self.hass = manager, manager.hass
         self.talks: dict[str, Talk] = {}
         self.turns: dict[int, Turn] = {}
+        self.known: dict[str, str] = {}  # Devices of conversations that are only a test
 
     def get(self, key: str) -> Talk:
         """Return the conversation, a new one if needed; forget old ones."""
@@ -275,6 +325,8 @@ class Talks:
 
     def satellite(self, key: str) -> str | None:
         """Return the device of the satellite that holds a conversation: it knows its room."""
+        if key in self.known:
+            return self.known[key]
         component = self.hass.data.get("assist_satellite")
         for entity in getattr(component, "entities", None) or []:
             if getattr(entity, "_conversation_id", None) == key and entity.registry_entry:

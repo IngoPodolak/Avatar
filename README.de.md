@@ -178,6 +178,12 @@ Ein Echo mit neuer Software, Voice PE und andere Sprachsatelliten können dassel
 
 Das Modell liegt der Integration bei und wird beim Start nach `/share/openwakeword` kopiert. Starte danach die App **openWakeWord** neu, stelle dort **Trigger level** auf **2** (sonst meldet es sich öfter falsch) und wähle „hey argus“ beim Assistenten als Aktivierungswort. Am besten englisch aussprechen.
 
+### Räume
+
+- **Der Raum zählt:** „Dimme das Licht“ gilt für den Raum, in dem du sprichst. Sprachsatelliten kennt Home Assistant schon als Geräte. Jeder Bildschirm des Avatars (PC-App, Fernseher, Karte mit Namen) erscheint als Gerät „Avatar …“; ordne ihm dort seinen Raum zu.
+- **Das nächste Gerät antwortet:** Wähle beim Assistenten als Erkennung „Aktivierungswort, nächstes Gerät“ statt openWakeWord. Hören mehrere Geräte dasselbe Wort, antwortet nur das, bei dem es am lautesten ankam. Die PC-App nimmt daran teil.
+- **Lautsprecher mit Bild:** Spricht ein Sprachsatellit über das Live-Gespräch, zeigt der Fernseher (TV Launcher) im selben Raum den Avatar dazu, sofern er an ist. Der Ton kommt nur aus dem Lautsprecher.
+
 ### Verlauf und Internet
 
 Der Avatar kann bei allen Geräten in die Vergangenheit schauen, die für den Sprachassistenten freigegeben sind: Verbrauch, frühere Werte, Schaltzeiten. Zahlen mit Langzeitstatistik reichen Jahre zurück, alles andere so weit, wie der Recorder es aufhebt (normal 10 Tage). Das braucht Home Assistant 2026.12 oder neuer und keine Einstellung; auch andere Assistenten mit „Gerätesteuerung“ können es nutzen.

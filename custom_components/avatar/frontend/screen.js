@@ -41,7 +41,7 @@ let cfg={},ind,conf,ha,busy=Promise.resolve(),away;
 const link=new Link({
  async up(){tell({link:'up'});try{ha=await link.call({type:'get_config'})}catch{}link.words((ha?.language||'de').split('-')[0]).then(paint);mics();link.call({type:'assist_pipeline/pipeline/list'}).then(r=>tell({preferred:r.preferred_pipeline,pipelines:r.pipelines.map(p=>[p.id,p.name,p.wake_word_id||''])})).catch(()=>{});if(cfg.relay)return;
   // Nach einem Neustart antwortet Home Assistant schon, bevor der Avatar geladen ist: dann weiter fragen
-  const s=link.socket;for(let bad=false;link.up&&s==link.socket;)try{await link.call({type:'avatar/subscribe',display:cfg.display||'desktop',bell:cfg.bell||''},take);if(bad)tell({link:'up'});return}catch(e){if(e.code=='lost')return;bad=true;tell({link:e.code=='unknown_command'?'missing':'error',message:e.message});await new Promise(r=>setTimeout(r,5000))}},
+  const s=link.socket;for(let bad=false;link.up&&s==link.socket;)try{await link.call({type:'avatar/subscribe',display:cfg.display||'desktop',bell:cfg.bell||'',...(cfg.wake?{wake:true}:{})},take);if(bad)tell({link:'up'});return}catch(e){if(e.code=='lost')return;bad=true;tell({link:e.code=='unknown_command'?'missing':'error',message:e.message});await new Promise(r=>setTimeout(r,5000))}},
  down(why){tell({link:why})},states:()=>paint()});
 const paint=()=>{if(ind)ind.hass=link.hass(ha)};
 const rooms=c=>[...new Set((c?.rules||[]).map(r=>r.when?.entity).filter(Boolean))];
@@ -68,16 +68,18 @@ let last='',rt,r2;
 function report(){clearTimeout(rt);rt=setTimeout(measure,16);clearTimeout(r2);r2=setTimeout(measure,600)}
 function measure(){{if(!ind)return;const w=ind.w,open=!!ind.open_,st=open?w.dataset.st:'idle',full=open&&w.classList.contains('dm'),rects=[];
  if(open&&!full)for(const e of[ind.fig,ind.pn]){const r=e.getBoundingClientRect(),m=40;if(r.width)rects.push([Math.floor(r.x-m),Math.floor(r.y-m),Math.ceil(r.width+2*m),Math.ceil(r.height+2*m)])}
- const s=JSON.stringify({open,state:st,full,rects,keys:open&&(ind.ctx.kind=='talk'||!!ind.chips.children.length),talk:inTalk(ind)});if(s!=last){last=s;host?.state?.(s)}}}
+ const s=JSON.stringify({open,state:st,full,rects,keys:open&&!ind.mir&&(ind.ctx.kind=='talk'||!!ind.chips.children.length),talk:inTalk(ind)});if(s!=last){last=s;host?.state?.(s)}}}
 addEventListener('mousemove',e=>{if(!host?.hit)return;const t=ind?.open_&&ind.root.elementFromPoint(e.clientX,e.clientY);const on=!!t&&t!=ind.host;if(on!=hit)host.hit(hit=on)},{passive:true});
 let hit=false;
 
 // Vorab geladen hat das Fenster noch keine Größe
 async function sized(){for(let n=0;innerWidth<50&&n<40;n++)await new Promise(r=>setTimeout(r,30))}
 async function show(m){const i=await indoor();away=m.avatar.id;await link.watch([...(m.scene.entities||[]),...rooms(conf)]);await host?.wake?.();await sized();paint();i.show(m);report()}
+// Gespräch eines Sprachsatelliten im selben Raum
+async function mirror(m){if(m.type!='open')return ind?.mirror(m);const i=await indoor();await host?.wake?.();await sized();paint();if(conf)await link.watch(rooms(conf));if(!i.av)i.av=m.avatar;i.mirror(m);report()}
 function take(m){busy=busy.then(async()=>{
  if(m.type=='config'){if(m.version!=VERSION){if(!ind?.open_)return location.reload();fresh=true}conf=m;link.watch(rooms(m));if(ind)ind.config=m;else await indoor();tell({avatar:m.avatar?.id,avatars:(m.avatars||[]).map(a=>[a.id,typeof a.name=='object'?a.name.de||a.name.en:a.name])});face(m)}
- else if(m.type=='hide')ind?.close();else if(m.type=='show'&&!cfg.quiet)await show(m)}).catch(e=>{console.error('Avatar',e);tell({error:String(e?.message||e)})})}
+ else if(m.type=='mirror')await mirror(m.event);else if(m.type=='hide')ind?.close();else if(m.type=='show'&&!cfg.quiet)await show(m)}).catch(e=>{console.error('Avatar',e);tell({error:String(e?.message||e)})})}
 let fresh;
 // Kopf des Avatars als Bild, z. B. für das Symbol in der Taskleiste
 async function face(m){if(!host?.face)return;const a=m.avatars?.find(a=>a.id==cfg.avatar)||m.avatar,{portrait}=await import(BASE+'indoor.js');portrait(a).then(async u=>{const i=new Image;i.src=u;await i.decode();const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.drawImage(i,0,0,128,128);host.face(c.toDataURL('image/png'))}).catch(()=>{})}
@@ -90,7 +92,7 @@ async function command(c,x){if(c=='config'){const was=cfg.ears;cfg={...cfg,...js
  if(c=='ask'&&link.up)return(await indoor()).ask(x,false);if(c=='net')return link.now();if(c=='message')return take(json(x));if(c=='close')return ind?.close();if(c=='key')return ind?.open_&&key.press(x);if(c=='heard'){const f=heard;heard=null;return f?.(json(x))}
  if(!link.up){link.now();tell({refused:link.bad?'auth':'offline'});return}
  for(let n=0;!conf&&n<40;n++)await new Promise(r=>setTimeout(r,100));
- const i=await indoor();if(c=='toggle'&&i.open_&&i.ctx.kind=='talk')return i.close();if(c=='wake'&&inTalk(i))return;if(c=='test')return link.call({type:'call_service',domain:'avatar',service:'show',service_data:{display:cfg.display,message:x||'Guten Tag. Ich bin jetzt auch hier für Sie da.',mood:'f',gesture:'invite'}});await host?.wake?.();await sized();if(conf)await link.watch(rooms(conf));c=='type'?i.type():i.start();report();probe(i)}
+ const i=await indoor();if(c=='toggle'&&i.open_&&i.ctx.kind=='talk')return i.close();if(c=='wake'){if(inTalk(i))return;/* Hat ein anderes Gerät die Person besser gehört, antwortet dieses */const v=json(x).level;if(v!=null){const r=await Promise.race([link.call({type:'avatar/wake',display:cfg.display||'desktop',level:v}).catch(()=>null),new Promise(r=>setTimeout(r,1500))]);if(r?.answer===false)return}}if(c=='test')return link.call({type:'call_service',domain:'avatar',service:'show',service_data:{display:cfg.display,message:x||'Guten Tag. Ich bin jetzt auch hier für Sie da.',mood:'f',gesture:'invite'}});await host?.wake?.();await sized();if(conf)await link.watch(rooms(conf));c=='type'?i.type():i.start();report();probe(i)}
 // Fehlersuche: beim ersten Öffnen kurz Lage der Figur und Bildrate ins Protokoll (Fernseher meldet es an Home Assistant)
 let probed=0;function probe(i){if(probed++)return;let n=0,fr=0;const cnt=()=>{fr++;if(n<=24)requestAnimationFrame(cnt)};requestAnimationFrame(cnt);const iv=setInterval(()=>{const e=i.stage?.en,f=v=>(+v||0).toFixed(2);console.log('[avatar] probe',n,'fps',fr*2,'root',f(e?.root?.rotation?.y),'rot',(e?.rot||[]).map(f).join('/'),'cam',(e?.cam?.position?.toArray?.()||[]).map(v=>(+v).toFixed(1)).join('/'),'scat',f(e?.U?.scat?.value));fr=0;if(++n>24)clearInterval(iv)},500)}
 window.avatarCommand=(c,x)=>command(c,x).catch(e=>{console.error('Avatar',e);tell({error:String(e?.message||e)})});

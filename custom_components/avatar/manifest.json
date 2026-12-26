@@ -10,7 +10,8 @@
     "llm",
     "recorder",
     "stt",
-    "tts"
+    "tts",
+    "wake_word"
   ],
   "codeowners": [
     "@IngoPodolak"
@@ -27,5 +28,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/IngoPodolak/Avatar/issues",
   "single_config_entry": true,
-  "version": "0.4.26"
+  "version": "0.4.27"
 }
