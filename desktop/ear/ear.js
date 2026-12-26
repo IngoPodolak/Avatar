@@ -4,11 +4,14 @@ import { Spotter } from './spot.js';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./ort/', import.meta.url).href;
-let stream, ac, spot, cfg, state = '', busy = false, queue = [], zeros = 0, rest = 0, turn = 0, hits = 0, retryT, top = 0;
+let stream, ac, spot, cfg, state = '', busy = false, queue = [], zeros = 0, rest = 0, turn = 0, last = 0, retryT, peak = 0, n = 0, fed = 0, moveT;
 const tell = (s, x) => { if (s !== state) { state = s; ear.state(s, x || ''); } };
 const bytes = async (n) => { const r = await fetch(`./model/${n}`); if (!r.ok) throw new Error('model'); return new Uint8Array(await r.arrayBuffer()); };
 
 function stop() { turn++; clearTimeout(retryT); stream?.getTracks().forEach((t) => t.stop()); ac?.close().catch(() => {}); stream = ac = null; queue = []; }
+// Welches Mikrofon steckt hinter „Standard“?
+const usual = async () => (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audioinput' && d.deviceId === 'default')?.label || '';
+let std = '';
 async function open(label) {
   const audio = { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 };
   if (label) {
@@ -34,6 +37,7 @@ async function start(c) {
   } catch (e) { return again('model', String(e?.message || e)); }
   try {
     const s = await open(c.mic);
+    std = await usual();
     if (id !== turn) return s.getTracks().forEach((t) => t.stop());
     stream = s;
     s.getAudioTracks()[0].onended = () => again('mic');
@@ -41,9 +45,10 @@ async function start(c) {
     await ac.audioWorklet.addModule('./tap.js');
     if (id !== turn) return;
     const tap = new AudioWorkletNode(ac, 'tap', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
-    tap.port.onmessage = (e) => { if (id === turn) { queue.push(e.data); if (queue.length > 25) queue.shift(); pump(); } };
+    tap.port.onmessage = (e) => { if (id === turn) { fed = Date.now(); queue.push(e.data); if (queue.length > 25) queue.shift(); pump(); } };
     ac.createMediaStreamSource(s).connect(tap);
-    spot.reset(); zeros = 0;
+    spot.reset(); zeros = 0; last = 0; fed = Date.now();
+    ear.level(0, s.getAudioTracks()[0].label);
     tell('on', c.word);
   } catch (e) { again('mic', e?.name); }
 }
@@ -58,12 +63,24 @@ async function pump() {
       if (zeros > 25) { if (state === 'on') { tell('mute'); spot.reset(); } continue; }
       if (state === 'mute') tell('on', cfg.word);
       const score = await spot.feed(c);
-      top = Math.max(score, top * 0.9);
-      if (rest > 0) { rest--; hits = 0; continue; }
-      hits = score >= (cfg.threshold || 0.5) ? hits + 1 : 0;
-      if (hits >= (cfg.hits || 1)) { rest = 25; hits = 0; spot.reset(); ear.heard(Number(score.toFixed(2))); }
+      // Bei zwei verlangten Treffern zählt der schwächere von zwei aufeinanderfolgenden
+      const s = (cfg.hits || 1) > 1 ? Math.min(score, last) : score;
+      last = score; peak = Math.max(peak, s);
+      if (++n >= 12) { if (peak >= 0.05) ear.level(peak); n = 0; peak = 0; }
+      if (rest > 0) { rest--; last = 0; continue; }
+      if (s >= (cfg.threshold || 0.5)) { ear.level(peak); rest = 25; last = 0; spot.reset(); ear.heard(Number(score.toFixed(2))); }
     }
   } catch (e) { console.error(e); } finally { busy = false; }
 }
-ear.onOrder((c) => (c ? start(c) : (stop(), tell('off'))));
+// Mikrofon ein- oder ausgesteckt (Dock, Aufwachen): zum gewählten zurückkehren, statt beim Ersatz zu bleiben
+async function moved() {
+  if (!cfg || !stream) return;
+  const id = turn, all = await navigator.mediaDevices.enumerateDevices(), is = stream?.getAudioTracks()[0]?.label;
+  if (id !== turn) return;
+  if (cfg.mic ? is !== cfg.mic && all.some((d) => d.kind === 'audioinput' && d.label === cfg.mic) : (await usual()) !== std) start(cfg);
+}
+navigator.mediaDevices.addEventListener('devicechange', () => { clearTimeout(moveT); moveT = setTimeout(moved, 1500); });
+// Es kommt kein Ton mehr an, obwohl das Mikrofon offen ist: neu öffnen
+setInterval(() => { if (stream && ac && Date.now() - fed > 10000) start(cfg); else moved(); }, 15000);
+ear.onOrder((c) => (c ? start(c) : (cfg = null, stop(), tell('off'))));
 ear.ready();

@@ -37,7 +37,7 @@ async function model(name) {
 }
 
 let win, order = null, ready = false, told = '';
-const ears = { WORDS, hits: (w) => MODELS[w]?.[3] || 1, state: 'off', info: '' };
+const ears = { WORDS, hits: (w) => MODELS[w]?.[3] || 1, state: 'off', info: '', mic: '', level: 0, at: 0 };
 ears.is = (wc) => !!win && wc === win.webContents;
 ears.init = (heard, changed) => {
   protocol.handle('avatar-ear', async (q) => {
@@ -52,6 +52,7 @@ ears.init = (heard, changed) => {
   const from = (fn) => (e, ...a) => { if (ears.is(e.sender)) fn(...a); };
   ipcMain.on('ear:ready', from(() => { ready = true; win.webContents.send('ear:order', order); }));
   ipcMain.on('ear:state', from((s, x) => { ears.state = s; ears.info = x; changed(); }));
+  ipcMain.on('ear:level', from((v, mic) => { if (mic != null) ears.mic = mic; else { ears.level = v; ears.at = Date.now(); } ears.onLevel?.(); }));
   ipcMain.on('ear:heard', from((score) => { if (order) heard(score); }));
 };
 // c: { word, mic, threshold } oder null

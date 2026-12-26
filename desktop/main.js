@@ -108,7 +108,11 @@ function listen() {
   const c = store.load(), known = (w) => ears.WORDS.some(([k]) => k === w);
   const own = now.pipelines.find(([i]) => i === (pipeline() || preferred))?.[2];
   now.word = known(c.wake_word) ? c.wake_word : known(own) ? own : 'hey_jarvis';
-  ears.set(c.wake && now.link === 'up' ? { word: now.word, mic: now.mics.find(([i]) => i === c.mic)?.[1] || '', threshold: c.wake_level, hits: ears.hits(now.word) } : null);
+  // Den Namen merken: War das Mikrofon kurz abgesteckt, kehrt das Aktivierungswort später zu ihm zurück
+  const label = c.mic ? now.mics.find(([i]) => i === c.mic)?.[1] || c.mic_label : '';
+  if (label !== c.mic_label) store.save({ mic_label: label });
+  // „Hoch“: ein Treffer reicht
+  ears.set(c.wake && now.link === 'up' ? { word: now.word, mic: label, threshold: c.wake_level, hits: c.wake_level < 0.5 ? 1 : ears.hits(now.word) } : null);
 }
 const word = () => ears.WORDS.find(([k]) => k === now.word)?.[1] || '';
 const earText = () => ({ on: L(`Hört auf „${word()}“`, `Listening for “${word()}”`), mute: L('Mikrofon ist stumm', 'Microphone is muted'), mic: L('Kein Mikrofon gefunden', 'No microphone found'), model: L('Aktivierungswort konnte nicht geladen werden', 'Wake word could not be loaded') }[ears.state] || L('Aktivierungswort startet …', 'Wake word is starting …'));
@@ -197,10 +201,13 @@ function settings() {
   prefs.loadFile('settings.html');
   prefs.on('closed', () => { prefs = null; keys(); });
 }
-const snapshot = () => { const { login, ...c } = store.load(); return { config: c, signedIn: !!login, now: { ...now, ear: c.wake && now.link === 'up' ? earText() : '', words: ears.WORDS }, de, version: app.getVersion(), update, failed, linux: LINUX, canUpdate: canUpdate() }; };
+const level = () => ({ mic: ears.mic, level: ears.level, ago: ears.at ? Math.round((Date.now() - ears.at) / 1000) : -1, need: store.load().wake_level });
+ears.onLevel = () => prefs?.webContents.send('set:level', level());
+const snapshot = () => { const { login, ...c } = store.load(); return { config: c, signedIn: !!login, now: { ...now, ear: c.wake && now.link === 'up' ? earText() : '', words: ears.WORDS, level: level() }, de, version: app.getVersion(), update, failed, linux: LINUX, canUpdate: canUpdate() }; };
 const changed = () => prefs?.webContents.send('set:change', snapshot());
 const own = (e) => prefs && e.sender === prefs.webContents;
 function change(patch) {
+  if ('mic' in patch) patch = { ...patch, mic_label: '' };
   const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => k in store.DEFAULTS && k !== 'url'));
   const old = store.load().display;
   store.save(clean);

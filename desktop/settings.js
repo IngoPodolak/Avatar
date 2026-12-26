@@ -38,6 +38,12 @@ const ERR = () => ({
   missing: L('Home Assistant antwortet, aber die Integration „Avatar“ fehlt oder ist älter als 0.4.0.', 'Home Assistant answers, but the “Avatar” integration is missing or older than 0.4.0.'),
   cancelled: L('Die Anmeldung wurde abgebrochen.', 'Sign-in was cancelled.'),
 });
+// Was das Aktivierungswort gerade hört: Mikrofon und wie gut es zuletzt gepasst hat
+const lvl = (x) => {
+  if (!x?.mic) return '';
+  const p = (v) => Math.round(v * 100) + ' %';
+  return L('Lauscht über: ', 'Listening on: ') + x.mic + ' · ' + (x.ago < 0 ? L('noch nichts Ähnliches gehört', 'nothing similar heard yet') : L(`zuletzt ${p(x.level)} Übereinstimmung, nötig sind ${p(x.need)}`, `last match ${p(x.level)}, needs ${p(x.need)}`));
+};
 function draw() {
   const c = S.config, n = S.now, up = n.link === 'up', active = document.activeElement?.id === 'url', caret = active ? $('#url').selectionStart : 0;
   const state = { up: L('Verbunden mit ', 'Connected to ') + c.url.replace(/^https?:\/\//, ''), wait: L('Verbindet …', 'Connecting …'), offline: L('Home Assistant ist nicht erreichbar, neuer Versuch läuft', 'Home Assistant is not reachable, retrying'), missing: ERR().missing }[n.link] || L('Noch nicht angemeldet', 'Not signed in yet');
@@ -67,7 +73,8 @@ function draw() {
       check('wake', L('Auf das Aktivierungswort hören', 'Listen for the wake word'), L('Immer, solange das Mikrofon nicht stumm ist. Erkannt wird auf diesem PC; bis dahin verlässt kein Ton das Gerät.', 'Always, unless the microphone is muted. Detected on this PC; no sound leaves it before that.')),
       c.wake ? pick('wake_word', [['', L('Wie beim Assistenten eingestellt', 'As set for the assistant')], ...(n.words || [])], null, L('Wort', 'Word')) : null,
       c.wake ? pick('wake_level', [[0.35, L('Hoch (hört leichter, eher Fehlalarme)', 'High (hears easily, more false alarms)')], [0.5, 'Normal'], [0.75, L('Niedrig', 'Low')]], null, L('Empfindlichkeit', 'Sensitivity')) : null,
-      n.ear ? el('p', { className: 'h' }, n.ear) : null),
+      n.ear ? el('p', { className: 'h' }, n.ear) : null,
+      n.ear ? el('p', { className: 'h', id: 'lvl' }, lvl(n.level)) : null),
     el('section', {}, el('h2', {}, 'PC'),
       keyField('hotkey', L('Taste zum Sprechen', 'Key to talk')), keyField('hotkey_type', L('Taste zum Schreiben', 'Key to type')),
       n.keyError ? el('p', { className: 'err' }, L('Schon von einem anderen Programm belegt: ', 'Already used by another program: ') + nice(n.keyError)) : null,
@@ -83,4 +90,5 @@ function draw() {
   if (active) { url.focus(); url.setSelectionRange(caret, caret); }
 }
 app.get().then((s) => { S = s; document.documentElement.lang = s.de ? 'de' : 'en'; draw(); });
+app.onLevel((x) => { if (S) S.now.level = x; const e = $('#lvl'); if (e) e.textContent = lvl(x); });
 app.onChange((s) => { S = s; if (!recording) draw(); });

@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('app', {
   logout: () => ipcRenderer.invoke('set:logout'),
   run: (what) => ipcRenderer.invoke('set:run', what),
   keys: (on) => ipcRenderer.invoke('set:keys', on),
+  onLevel: (cb) => ipcRenderer.on('set:level', (_e, d) => cb(d)),
   onChange: (cb) => ipcRenderer.on('set:change', (_e, d) => cb(d)),
 });
