@@ -107,6 +107,7 @@ class Turn:
         finally:
             if self.mirror:
                 self._show(len(self.sound))
+                self.mirror.spoken(self.number, self.size / BYTES)
                 self.mirror.send({"type": "turn", "devices": self.devices})
                 self.mirror.playing -= 1
                 if self.mirror.ending:
@@ -128,6 +129,8 @@ class Turn:
             self.news.clear()
             while at < len(self.sound):
                 data = self.sound[at]
+                if not at and self.mirror:
+                    self.mirror.begin(self.number, sent > 0)
                 self._show(at, data)
                 at += 1
                 sent += len(data)
@@ -183,6 +186,8 @@ class Talk:
                 self.live.run(), "avatar live satellite"
             )
             self.mirror = open_mirror(self.hass, self.manager.manager, device_id)
+            if self.mirror:
+                self.mirror.satellite = self.manager.satellite_entity(self.key)
         turn.mirror = self.mirror
         return turn
 
@@ -331,6 +336,14 @@ class Talks:
         for entity in getattr(component, "entities", None) or []:
             if getattr(entity, "_conversation_id", None) == key and entity.registry_entry:
                 return entity.registry_entry.device_id
+        return None
+
+    def satellite_entity(self, key: str) -> str | None:
+        """Return the satellite that holds a conversation."""
+        component = self.hass.data.get("assist_satellite")
+        for entity in getattr(component, "entities", None) or []:
+            if getattr(entity, "_conversation_id", None) == key:
+                return entity.entity_id
         return None
 
     async def listen(self, key: str, stream: AsyncIterable[bytes]) -> str | None:

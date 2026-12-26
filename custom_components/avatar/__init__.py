@@ -51,6 +51,7 @@ from .const import (
 from .converse import async_ask, persona, sentences
 from .library import BUTTON, KINDS, RULE, Library, localize
 from .live import LiveSession, async_check
+from .mirror import Lips
 from .rooms import Referee, room_of, screen_device
 from .talk import Talks
 from .talk_check import async_talk_check
@@ -121,6 +122,7 @@ class Screen:
     device: str | None = None
     mirror: bool = False  # Shows what satellites in the same room say
     wake: bool = False  # Listens for the wake word by itself
+    shows: Any = None  # The conversation of a satellite it shows at the moment
 
 
 class AvatarManager:
@@ -133,6 +135,7 @@ class AvatarManager:
         self.library = Library(hass)
         self.displays: dict[Any, Screen] = {}
         self.referee = Referee(hass)
+        self.lips = Lips(hass, self)
         self._last: dict[str, str] = {}
         self.live: dict[str, LiveSession] = {}
         self.live_log: deque[dict[str, Any]] = deque(maxlen=10)
@@ -426,7 +429,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     )
     hass.http.register_view(AvatarUploadView())
     hass.http.register_view(AvatarScreenView(version))
-    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready, ws_tool, ws_talk_check, ws_wake, ws_rooms):
+    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready, ws_tool, ws_talk_check, ws_wake, ws_rooms, ws_mirror_done):
         websocket_api.async_register_command(hass, command)
 
     async def show(call: ServiceCall) -> None:
@@ -557,6 +560,20 @@ async def ws_wake(hass, connection, msg):
     connection.send_result(msg["id"], {"answer": won})
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/mirror_done",
+        vol.Required("turn"): int,
+        vol.Required("ago"): vol.All(vol.Coerce(float), vol.Range(0, 60)),
+    }
+)
+@callback
+def ws_mirror_done(hass, connection, msg):
+    """The lips on a TV have finished an answer."""
+    _manager(hass).lips.screen_done(msg["turn"], msg["ago"])
+    connection.send_result(msg["id"])
+
+
 @websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): "avatar/rooms"})
 @callback
@@ -567,6 +584,8 @@ def ws_rooms(hass, connection, msg):
         msg["id"],
         {
             "heard": list(manager.referee.log),
+            "lips": list(manager.lips.log),
+            "delay": manager.library.settings.get("lips", {}),
             "streams": manager.referee.streams,
             "screens": [
                 {"name": s.name, "room": room_of(hass, s.device), "mirror": s.mirror, "wake": s.wake}
@@ -843,6 +862,8 @@ async def ws_delete(hass, connection, msg):
         vol.Required("type"): "avatar/settings",
         vol.Optional("internet"): bool,
         vol.Optional("all_sensors"): bool,
+        vol.Optional("lips"): vol.Any(None, {str: vol.Coerce(float)}),
+        vol.Optional("lips_trim"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(-1, 1))),
         vol.Optional("avatar"): str,
         vol.Optional("tts"): str,
         vol.Optional("tts_voice"): str,
@@ -856,7 +877,7 @@ async def ws_delete(hass, connection, msg):
 async def ws_settings(hass, connection, msg):
     """Change the standard avatar and voice."""
     manager = _manager(hass)
-    keys = ("avatar", "tts", "tts_voice", "tts_language", "bell", "persona", "rules", "internet", "all_sensors")
+    keys = ("avatar", "tts", "tts_voice", "tts_language", "bell", "persona", "rules", "internet", "all_sensors", "lips", "lips_trim")
     await manager.async_settings({k: msg[k] for k in keys if k in msg})
     connection.send_result(msg["id"])
 
