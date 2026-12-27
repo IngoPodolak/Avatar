@@ -100,6 +100,24 @@ async def async_live_models(client: Any) -> list[str]:
     return known + sorted((m for m in found if m not in known), reverse=True)
 
 
+async def _allowed_apis(
+    hass: HomeAssistant, wanted: str | list[str] | None, context: Context
+) -> list[str] | None:
+    """Leave out what only administrators may use.
+
+    Nobody is logged in at a voice satellite. Home Assistant would refuse the whole conversation
+    if the agent may also manage the system, so the satellite only controls devices.
+    """
+    if not wanted:
+        return None
+    wanted = [wanted] if isinstance(wanted, str) else list(wanted)
+    user = await hass.auth.async_get_user(context.user_id) if context.user_id else None
+    if user and user.is_admin:
+        return wanted
+    closed = {api.id for api in llm.async_get_apis(hass) if getattr(api, "requires_admin", False)}
+    return [api for api in wanted if api not in closed] or None
+
+
 class LiveSession:
     """One live conversation of one screen."""
 
@@ -204,7 +222,7 @@ class LiveSession:
             try:
                 await chat_log.async_provide_llm_data(
                     user_input.as_llm_context(GOOGLE),
-                    options.get("llm_hass_api"),
+                    await _allowed_apis(self.hass, options.get("llm_hass_api"), self.context),
                     options.get("prompt"),
                     extra,
                 )
