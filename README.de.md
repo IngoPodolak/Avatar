@@ -185,6 +185,7 @@ Das Modell liegt der Integration bei und wird beim Start nach `/share/openwakewo
 - **Was als Licht zählt:** nur Lichter, die für die Sprachsteuerung freigegeben sind. Nimm Geräte-LEDs und Displays dort heraus.
 - **Das nächste Gerät antwortet:** Wähle beim Assistenten als Erkennung „Aktivierungswort, nächstes Gerät“ statt openWakeWord. Hören mehrere Geräte dasselbe Wort, antwortet nur das, bei dem es am lautesten ankam. Die PC-App nimmt daran teil.
 - **Lautsprecher mit Bild:** Spricht ein Sprachsatellit über das Live-Gespräch, zeigt der Fernseher (TV Launcher) im selben Raum den Avatar dazu, sofern er an ist. Der Ton kommt nur aus dem Lautsprecher. Den Versatz zwischen Ton und Lippen lernt der Avatar mit jeder Antwort selbst.
+- **Beim Fernsehen nicht zuhören:** Läuft am Fernseher (TV Launcher) ein Film oder Musik, überhören Sprachsatelliten im selben Raum das Aktivierungswort, damit der Ton des Fernsehers kein Gespräch startet. Die Mikrofontaste der Fernbedienung startet trotzdem ein Gespräch und lässt die Sprachsatelliten danach fünf Minuten wieder zuhören. Bei Pause hören sie nach wenigen Sekunden von selbst wieder zu. Abschalten: Schalter **Avatar Beim Fernsehen nicht zuhören**.
 
 ### Verlauf und Internet
 

@@ -82,6 +82,11 @@ class Referee:
         return await future
 
     @callback
+    def ignore(self, who: str, level: float) -> None:
+        """Note that nobody answered because a film is running in the room."""
+        self._note([(level, who)], tv=True)
+
+    @callback
     def _decide(self) -> None:
         """Let the loudest device win."""
         bids, self._round = self._round, []
@@ -93,16 +98,16 @@ class Referee:
             bid[2].set_result(bid is best)
         self._note([b[:2] for b in sorted(bids, key=lambda b: -b[0])])
 
-    def _note(self, bids: list[tuple[float, str]], late: bool = False) -> None:
+    def _note(self, bids: list[tuple[float, str]], **why: bool) -> None:
         """Keep the last decisions to find faults."""
         self.log.append(
             {
                 "time": dt_util.now().isoformat(timespec="seconds"),
                 "heard": [{"device": w, "level": v} for v, w in bids],
-                **({"late": True} if late else {}),
+                **why,
             }
         )
-        _LOGGER.debug("Wake word heard by %s%s", bids, " (late)" if late else "")
+        _LOGGER.debug("Wake word heard by %s%s", bids, f" {why}" if why else "")
 
 
 class Tap:

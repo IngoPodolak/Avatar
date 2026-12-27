@@ -155,6 +155,9 @@
       },
       "all_sensors": {
         "name": "Read all sensors"
+      },
+      "tv_quiet": {
+        "name": "Do not listen while the TV is running"
       }
     },
     "conversation": {

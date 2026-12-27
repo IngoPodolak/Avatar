@@ -123,6 +123,8 @@ class Screen:
     mirror: bool = False  # Shows what satellites in the same room say
     wake: bool = False  # Listens for the wake word by itself
     shows: Any = None  # The conversation of a satellite it shows at the moment
+    playing: bool = False  # A film or music is running on it
+    invited: float = 0.0  # Until then satellites may answer although something is running
 
 
 class AvatarManager:
@@ -145,6 +147,20 @@ class AvatarManager:
     def ears(self) -> int:
         """Return how many screens listen for the wake word by themselves."""
         return sum(screen.wake for screen in self.displays.values())
+
+    @callback
+    def film_in(self, device_id: str | None) -> bool:
+        """Return whether a TV in the room of this device is running: it may say the wake word."""
+        if not self.library.settings.get("tv_quiet", True):
+            return False
+        if not (room := room_of(self.hass, device_id)):
+            return False
+        # Someone already talks to the TV itself: a second voice would only disturb
+        if any(room_of(self.hass, live.device_id) == room for live in self.live.values()):
+            return True
+        now = self.hass.loop.time()
+        screens = [s for s in self.displays.values() if room_of(self.hass, s.device) == room]
+        return any(s.playing for s in screens) and not any(now < s.invited for s in screens)
 
     @property
     def language(self) -> str:
@@ -429,7 +445,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     )
     hass.http.register_view(AvatarUploadView())
     hass.http.register_view(AvatarScreenView(version))
-    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready, ws_tool, ws_talk_check, ws_wake, ws_rooms, ws_mirror_done):
+    for command in (ws_live, ws_live_status, ws_live_send, ws_live_check, ws_ask, ws_subscribe, ws_library, ws_save, ws_delete, ws_settings, ws_test, ws_event, ws_scene, ws_ready, ws_tool, ws_talk_check, ws_wake, ws_rooms, ws_mirror_done, ws_playing):
         websocket_api.async_register_command(hass, command)
 
     async def show(call: ServiceCall) -> None:
@@ -555,9 +571,31 @@ def _device(hass: HomeAssistant, display: str) -> str | None:
 async def ws_wake(hass, connection, msg):
     """A screen heard the wake word: may it answer, or was another device closer?"""
     manager = _manager(hass)
+    if manager.film_in(_device(hass, msg["display"])):
+        manager.referee.ignore(msg["display"] or "screen", msg["level"])
+        connection.send_result(msg["id"], {"answer": False})
+        return
     others = manager.referee.streams + max(0, manager.ears - 1)
     won = await manager.referee.bid(msg["display"] or "screen", msg["level"], others)
     connection.send_result(msg["id"], {"answer": won})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "avatar/playing",
+        vol.Optional("playing"): bool,
+        vol.Optional("invite"): vol.All(vol.Coerce(float), vol.Range(0, 3600)),
+    }
+)
+@callback
+def ws_playing(hass, connection, msg):
+    """A TV tells whether something is running, or that satellites may answer for some seconds."""
+    for key, screen in _manager(hass).displays.items():
+        if key[0] == id(connection):
+            screen.playing = msg.get("playing", screen.playing)
+            if "invite" in msg:
+                screen.invited = hass.loop.time() + msg["invite"]
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command(
@@ -588,7 +626,10 @@ def ws_rooms(hass, connection, msg):
             "delay": manager.library.settings.get("lips", {}),
             "streams": manager.referee.streams,
             "screens": [
-                {"name": s.name, "room": room_of(hass, s.device), "mirror": s.mirror, "wake": s.wake}
+                {
+                    "name": s.name, "room": room_of(hass, s.device), "mirror": s.mirror, "wake": s.wake,
+                    "playing": s.playing, "invited": max(0, round(s.invited - hass.loop.time())),
+                }
                 for s in manager.displays.values()
             ],
         },
@@ -862,6 +903,7 @@ async def ws_delete(hass, connection, msg):
         vol.Required("type"): "avatar/settings",
         vol.Optional("internet"): bool,
         vol.Optional("all_sensors"): bool,
+        vol.Optional("tv_quiet"): bool,
         vol.Optional("lips"): vol.Any(None, {str: vol.Coerce(float)}),
         vol.Optional("lips_trim"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(-1, 1))),
         vol.Optional("avatar"): str,
@@ -877,7 +919,7 @@ async def ws_delete(hass, connection, msg):
 async def ws_settings(hass, connection, msg):
     """Change the standard avatar and voice."""
     manager = _manager(hass)
-    keys = ("avatar", "tts", "tts_voice", "tts_language", "bell", "persona", "rules", "internet", "all_sensors", "lips", "lips_trim")
+    keys = ("avatar", "tts", "tts_voice", "tts_language", "bell", "persona", "rules", "internet", "all_sensors", "tv_quiet", "lips", "lips_trim")
     await manager.async_settings({k: msg[k] for k in keys if k in msg})
     connection.send_result(msg["id"])
 

@@ -58,6 +58,14 @@ class NearestWakeWord(wake_word.WakeWordDetectionEntity):
                 return engine
         return engines[0] if engines else None
 
+    def _satellite(self) -> str | None:
+        """Return the device whose sound is examined here: its pipeline is the running task."""
+        task, component = asyncio.current_task(), self.hass.data.get("assist_satellite")
+        for entity in getattr(component, "entities", None) or []:
+            if getattr(entity, "_pipeline_task", None) is task and entity.registry_entry:
+                return entity.registry_entry.device_id
+        return None
+
     async def _async_process_audio_stream(
         self, stream: AsyncIterable[tuple[bytes, int]], wake_word_id: str | None
     ) -> wake_word.DetectionResult | None:
@@ -74,6 +82,10 @@ class NearestWakeWord(wake_word.WakeWordDetectionEntity):
         referee.streams += 1
         try:
             while result := await engine.async_process_audio_stream(tap, wake_word_id):
+                if manager.film_in(self._satellite()):
+                    # The word probably came from the TV: listen on without any reaction
+                    referee.ignore(who, tap.loudness.level)
+                    continue
                 others = referee.streams - 1 + manager.ears
                 if await referee.bid(who, tap.loudness.level, others):
                     return result

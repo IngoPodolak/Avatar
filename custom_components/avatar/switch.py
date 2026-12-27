@@ -1,4 +1,4 @@
-"""Switches for what the avatar may use: the internet and all sensors."""
+"""Switches for what the avatar may use and when it listens."""
 
 from __future__ import annotations
 
@@ -15,7 +15,11 @@ from .const import DOMAIN, SIGNAL_SETTINGS
 async def async_setup_entry(hass: HomeAssistant, entry: Any, async_add_entities: Any) -> None:
     """Add the switch."""
     async_add_entities(
-        [SettingSwitch(entry, "internet", "mdi:web"), SettingSwitch(entry, "all_sensors", "mdi:eye")]
+        [
+            SettingSwitch(entry, "internet", "mdi:web"),
+            SettingSwitch(entry, "all_sensors", "mdi:eye"),
+            SettingSwitch(entry, "tv_quiet", "mdi:television-speaker-off", True),
+        ]
     )
 
 
@@ -25,10 +29,10 @@ class SettingSwitch(SwitchEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, entry: Any, key: str, icon: str) -> None:
+    def __init__(self, entry: Any, key: str, icon: str, default: bool = False) -> None:
         """Initialize."""
         self._key = self._attr_translation_key = key
-        self._attr_icon = icon
+        self._attr_icon, self._default = icon, default
         self._manager = entry.runtime_data
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_device_info = DeviceInfo(
@@ -44,7 +48,7 @@ class SettingSwitch(SwitchEntity):
     @property
     def is_on(self) -> bool:
         """Return whether it is allowed."""
-        return bool(self._manager.library.settings.get(self._key))
+        return bool(self._manager.library.settings.get(self._key, self._default))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Allow it."""
