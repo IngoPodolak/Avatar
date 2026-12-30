@@ -109,7 +109,7 @@ Die **Ansicht** ist fest wählbar oder dynamisch: Bei „Home Assistant entschei
 
 Windows warnt beim ersten Start vor einem unbekannten Herausgeber, weil die App nicht kostenpflichtig signiert ist: **Weitere Informationen → Trotzdem ausführen**. Die Windows-App und das AppImage erneuern sich selbst. GNOME zeigt Tray-Symbole nur mit der Erweiterung *AppIndicator* (bei Ubuntu dabei). Unter Wayland legst du die Taste in den Systemeinstellungen mit dem Befehl `avatar-desktop --talk` an.
 
-**Mikrofon-Licht.** Ist unter Windows QuadCastSync installiert, leuchtet das HyperX-Mikrofon während eines Gesprächs mit dem Avatar in der dort eingestellten Farbe (Standard blau). Solange der Avatar nur auf das Aktivierungswort wartet, bleibt das Licht wie gewohnt.
+**Mikrofon-Licht.** Ist QuadCastSync installiert (Windows oder Linux), leuchtet das HyperX-Mikrofon während eines Gesprächs mit dem Avatar in der dort eingestellten Farbe (Standard blau). Solange der Avatar nur auf das Aktivierungswort wartet, bleibt das Licht wie gewohnt.
 
 ### Auf dem Fernseher
 

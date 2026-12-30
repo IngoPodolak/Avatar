@@ -131,11 +131,13 @@ ipcMain.on('page:face', (e, url) => { if (page(e) && url.startsWith('data:image/
 // ---- Mikrofon-Licht: QuadCastSync (falls installiert) leuchtet während eines Gesprächs in eigener Farbe
 let micOn = false;
 function micLight(on) {
-  if (process.platform !== 'win32' || on === micOn) return;
+  if ((process.platform !== 'win32' && process.platform !== 'linux') || on === micOn) return;
   micOn = on;
-  const exe = [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)
-    .flatMap((d) => [path.join(d, 'Programs', 'QuadCastSync', 'QuadCastSync.exe'), path.join(d, 'QuadCastSync', 'QuadCastSync.exe')])
-    .find((f) => { try { return fs.existsSync(f); } catch { return false; } });
+  const where = process.platform === 'linux'
+    ? ['/usr/bin/quadcast-sync', '/usr/local/bin/quadcast-sync']
+    : [process.env.LOCALAPPDATA, process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)
+      .flatMap((d) => [path.join(d, 'Programs', 'QuadCastSync', 'QuadCastSync.exe'), path.join(d, 'QuadCastSync', 'QuadCastSync.exe')]);
+  const exe = where.find((f) => { try { return fs.existsSync(f); } catch { return false; } });
   if (!exe) return;
   try { require('child_process').spawn(exe, ['avatar', on ? 'on' : 'off'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch {}
 }
