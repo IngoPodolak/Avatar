@@ -9,6 +9,7 @@ const LINUX = process.platform === 'linux';
 const store = require('./store');
 const auth = require('./auth');
 const ears = require('./ears');
+const panel = require('./panel');
 
 const ORDERS = { '--talk': 'toggle', '--type': 'type', '--close': 'close' };
 const order = (argv) => Object.entries(ORDERS).find(([k]) => argv.includes(k))?.[1];
@@ -156,6 +157,7 @@ ipcMain.on('page:state', (e, text) => {
   if (s.refused) tray?.displayBalloon?.({ title: 'Avatar', content: L('Home Assistant ist gerade nicht erreichbar.', 'Home Assistant cannot be reached right now.'), iconType: 'info' });
   if (s.preferred) { preferred = s.preferred; hears = true; }
   if ('open' in s) talking = !!s.talk && s.state !== 'idle';
+  if ('open' in s) setImmediate(bar);
   const mine0 = pipeline();
   for (const k of ['layouts', 'avatars', 'mics', 'pipelines']) if (s[k]) { now[k] = s[k]; if (k === 'mics' || k === 'pipelines') listen(); menu(); changed(); }
   if (pipeline() !== mine0) send('config', pageConfig());
@@ -170,13 +172,24 @@ ipcMain.on('page:state', (e, text) => {
   if (TEST) test(s);
 });
 
+// ---- Statusleiste von RAIDPool OS: gleicher Inhalt wie das Tray-Menü
+function bar() {
+  const c = store.load();
+  panel.tell({ v: 1, name: now.name, link: now.link, status: status(), open: now.open, talking, quiet: c.quiet, wake: c.wake, ear: c.wake && now.link === 'up' ? earText() : '', keys: { toggle: c.hotkey, type: c.hotkey_type } });
+}
+const ORDER = {
+  toggle: () => run('toggle'), type: () => run('type'), close: () => run('close'), settings: () => settings(),
+  quiet: () => change({ quiet: !store.load().quiet }), wake: () => change({ wake: !store.load().wake }), quit: () => { app.quitting = true; app.quit(); },
+};
+
 // ---- Tray
+const status = () => ({ up: L('Verbunden', 'Connected'), wait: L('Verbindet …', 'Connecting …'), offline: L('Home Assistant nicht erreichbar', 'Home Assistant not reachable'), missing: L('Avatar-Integration ab 0.4.0 fehlt', 'Avatar integration 0.4.0 missing'), error: L('Fehler bei der Verbindung', 'Connection error') }[now.link] || L('Anmelden …', 'Sign in …'));
 function menu() {
+  bar();
   if (!tray) return;
   const c = store.load();
   const set = (p) => () => change(p);
-  const status = { up: L('Verbunden', 'Connected'), wait: L('Verbindet …', 'Connecting …'), offline: L('Home Assistant nicht erreichbar', 'Home Assistant not reachable'), missing: L('Avatar-Integration ab 0.4.0 fehlt', 'Avatar integration 0.4.0 missing'), error: L('Fehler bei der Verbindung', 'Connection error') }[now.link] || L('Anmelden …', 'Sign in …');
-  tray.setToolTip(`${now.name} · ${status}${c.quiet ? L(' · Meldungen pausiert', ' · messages paused') : ''}`);
+  tray.setToolTip(`${now.name} · ${status()}${c.quiet ? L(' · Meldungen pausiert', ' · messages paused') : ''}`);
   tray.setImage(icon(now.link === 'up' && !c.quiet ? 'tray.png' : 'tray-off.png'));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: L(`Mit ${now.name} sprechen`, `Talk to ${now.name}`), accelerator: (!LINUX && c.hotkey) || undefined, registerAccelerator: false, click: () => run('toggle') },
@@ -186,7 +199,7 @@ function menu() {
     { label: L('Meldungen pausieren', 'Pause messages'), type: 'checkbox', checked: c.quiet, click: set({ quiet: !c.quiet }) },
     { label: c.wake && now.link === 'up' ? earText() : L('Auf Aktivierungswort hören', 'Listen for wake word'), type: 'checkbox', checked: c.wake, click: set({ wake: !c.wake }) },
     { type: 'separator' },
-    { label: status, enabled: now.link !== 'up' && now.link !== 'wait', click: () => settings() },
+    { label: status(), enabled: now.link !== 'up' && now.link !== 'wait', click: () => settings() },
     { label: L('Einstellungen …', 'Settings …'), click: () => settings() },
     ...(false ? [{ label: '', click: install }] : []),
     ...(canUpdate() ? [{ label: update ? L(`Update auf ${update} installieren`, `Install update ${update}`) : L(`Nach Updates suchen (Version ${app.getVersion()})`, `Check for updates (version ${app.getVersion()})`), click: () => look(true) },
@@ -197,7 +210,7 @@ function menu() {
 
 // ---- Einstellungen
 function settings() {
-  if (prefs) { prefs.show(); return prefs.focus(); }
+  if (prefs) { if (prefs.isMinimized()) prefs.restore(); prefs.show(); return prefs.focus(); }
   prefs = new BrowserWindow({ width: 720, height: 780, minWidth: 460, minHeight: 420, title: L('Avatar – Einstellungen', 'Avatar – Settings'), icon: icon('icon.png'), autoHideMenuBar: true, backgroundColor: '#15181d', webPreferences: { preload: path.join(__dirname, 'settings-preload.js'), sandbox: true, spellcheck: false } });
   prefs.webContents.on('will-navigate', (e) => e.preventDefault());
   prefs.loadFile('settings.html');
@@ -254,8 +267,9 @@ function autostart() {
   const on = store.load().autostart;
   if (!LINUX) return app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
   const dir = path.join(app.getPath('appData'), 'autostart'), f = path.join(dir, 'avatar-desktop.desktop');
-  if (!on) return fs.rmSync(f, { force: true });
   fs.mkdirSync(dir, { recursive: true });
+  // RAIDPool OS bringt einen eigenen Autostart mit, den nur ein Eintrag gleichen Namens abschaltet
+  if (!on) return fs.writeFileSync(f, '[Desktop Entry]\nType=Application\nName=Avatar\nHidden=true\n');
   fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=Avatar\nExec="${process.env.APPIMAGE || process.execPath}" --hidden\nIcon=avatar-desktop\nX-GNOME-Autostart-enabled=true\n`);
 }
 
@@ -332,7 +346,7 @@ function test(s) {
 
 app.on('second-instance', (_e, argv) => { const c = order(argv); if (c) run(c); else settings(); });
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { app.quitting = true; ears.close(); });
+app.on('before-quit', () => { app.quitting = true; ears.close(); panel.close(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.whenReady().then(() => {
   de = app.getLocale().startsWith('de');
@@ -345,9 +359,11 @@ app.whenReady().then(() => {
   tray = new Tray(icon('tray-off.png'));
   tray.on('click', () => run('toggle'));
   ears.init(heard, () => { menu(); changed(); });
+  panel.open((what) => ORDER[what]?.());
   menu(); keys(); autostart(); updates(); load();
   powerMonitor.on('resume', () => setTimeout(() => { ears.again(); if (now.link === 'up') send('net'); else load(); }, 3000));
-  if (!store.login() || process.argv.includes('--settings')) settings();
+  // In RAIDPool OS startet er still mit, das Symbol in der Statusleiste führt zur Anmeldung
+  if ((!store.login() && !(panel.here && process.argv.includes('--hidden'))) || process.argv.includes('--settings')) settings();
   const c = order(process.argv);
   if (c) setTimeout(() => run(c), 4000);
 });

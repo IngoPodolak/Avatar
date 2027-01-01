@@ -67,8 +67,11 @@ const inTalk=i=>!!(i?.open_&&i.ctx.kind=='talk'&&(i.live||i.w.dataset.st!='idle'
 let last='',rt,r2;
 function report(){clearTimeout(rt);rt=setTimeout(measure,16);clearTimeout(r2);r2=setTimeout(measure,600)}
 function measure(){{if(!ind)return;const w=ind.w,open=!!ind.open_,st=open?w.dataset.st:'idle',full=open&&w.classList.contains('dm'),rects=[];
- if(open&&!full)for(const e of[ind.fig,ind.pn]){const r=e.getBoundingClientRect(),m=40;if(r.width)rects.push([Math.floor(r.x-m),Math.floor(r.y-m),Math.ceil(r.width+2*m),Math.ceil(r.height+2*m)])}
- const s=JSON.stringify({open,state:st,full,rects,keys:open&&!ind.mir&&(ind.ctx.kind=='talk'||!!ind.chips.children.length),talk:inTalk(ind)});if(s!=last){last=s;host?.state?.(s)}}}
+ // Die Knöpfe stehen in manchen Ansichten neben oder unter ihrem Feld
+ if(open&&!full)for(const e of[ind.fig,ind.pn,...ind.pn.children]){const r=e.getBoundingClientRect(),m=40,p=ind.pn.getBoundingClientRect();if(r.width&&r.height&&(e.parentNode!=ind.pn||r.top<p.top-1||r.left<p.left-1||r.right>p.right+1||r.bottom>p.bottom+1))rects.push([Math.floor(r.x-m),Math.floor(r.y-m),Math.ceil(r.width+2*m),Math.ceil(r.height+2*m)])}
+ const s=JSON.stringify({open,state:st,full,rects,keys:open&&!ind.mir&&(ind.ctx.kind=='talk'||!!ind.chips.children.length),talk:inTalk(ind)});if(s!=last){last=s;host?.state?.(s)}
+ // Unter Linux schneidet die App das Fenster nach diesen Maßen zu: auch nach langsamen Übergängen muss es passen
+ if(open&&cfg.device=='desktop'){clearTimeout(r2);r2=setTimeout(measure,700)}}}
 addEventListener('mousemove',e=>{if(!host?.hit)return;const t=ind?.open_&&ind.root.elementFromPoint(e.clientX,e.clientY);const on=!!t&&t!=ind.host;if(on!=hit)host.hit(hit=on)},{passive:true});
 let hit=false;
 
