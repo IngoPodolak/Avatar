@@ -2,10 +2,22 @@
 const { BrowserWindow, session } = require('electron');
 const crypto = require('crypto');
 const store = require('./store');
+const panel = require('./panel');
 
 const CLIENT = 'http://127.0.0.1:8127/';
 const BACK = CLIENT + 'auth';
-let access = null;
+let access = null, shared = false;
+
+/** In RAIDPool OS gilt die Anmeldung des Laptops, solange hier keine eigene besteht und niemand sich abgemeldet hat. */
+async function system() {
+  if (!panel.here || store.login() || !store.load().system) return shared = false;
+  const a = await panel.account().catch(() => undefined);
+  if (a === undefined) return shared; // Dienst startet gerade neu
+  access = a;
+  if (a && store.load().url !== a.url) store.save({ url: a.url });
+  return shared = !!a;
+}
+const ready = () => !!store.login() || shared;
 
 const form = (o) => ({ method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString(), signal: AbortSignal.timeout(15000) });
 const get = (url, o) => session.defaultSession.fetch(url, { signal: AbortSignal.timeout(10000), ...o });
@@ -43,7 +55,7 @@ function login(origin, parent) {
       if (q.get('state') !== state || !q.get('code')) return no(Error('cancelled'));
       get(origin + '/auth/token', form({ grant_type: 'authorization_code', code: q.get('code'), client_id: CLIENT }))
         .then((r) => (r.ok ? r.json() : Promise.reject(Error('rejected'))))
-        .then((t) => { access = { token: t.access_token, until: Date.now() + t.expires_in * 1000 }; store.save({ url: origin }); store.setLogin(t.refresh_token); ok(); })
+        .then((t) => { access = { token: t.access_token, until: Date.now() + t.expires_in * 1000 }; store.save({ url: origin }); store.setLogin(t.refresh_token); shared = false; ok(); })
         .catch(no);
     };
     w.webContents.on('will-redirect', (e) => check(e, e.url));
@@ -58,7 +70,11 @@ function login(origin, parent) {
 async function token() {
   if (access && access.until > Date.now() + 60000) return access.token;
   const refresh = store.login();
-  if (!refresh) return null;
+  if (!refresh) {
+    if (!await system()) return null;
+    if (access && access.until > Date.now()) return access.token;
+    throw Error('offline');
+  }
   const r = await get(store.load().url + '/auth/token', form({ grant_type: 'refresh_token', refresh_token: refresh, client_id: CLIENT }));
   if (r.status === 400 || r.status === 403) { store.setLogin(null); access = null; return null; }
   if (!r.ok) throw Error('offline');
@@ -69,8 +85,9 @@ async function token() {
 
 async function logout() {
   const refresh = store.login();
-  access = null;
+  access = null; shared = false;
   store.setLogin(null);
+  store.save({ system: false });
   if (refresh) await get(store.load().url + '/auth/revoke', form({ token: refresh })).catch(() => {});
 }
-module.exports = { probe, login, token, logout };
+module.exports = { system, ready, shared: () => shared, probe, login, token, logout };

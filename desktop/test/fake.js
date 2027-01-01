@@ -6,14 +6,14 @@ const avatars = Object.entries(D.avatars).map(([id, a]) => ({ id, ...a })), argu
 const type = { js: 'text/javascript', json: 'application/json', mp3: 'audio/mpeg', png: 'image/png', webp: 'image/webp' };
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
-  if (u.pathname === '/auth/token') return r.end(JSON.stringify({ access_token: 'x', expires_in: 1800 }));
+  if (u.pathname === '/auth/token') return r.setHeader('content-type', 'application/json'), r.end(JSON.stringify({ access_token: 'x', expires_in: 1800 }));
   if (u.pathname === '/avatar/screen') return r.setHeader('content-type', 'text/html'), r.end(`<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}#a{position:fixed;inset:0}</style><div id="a"></div><script type="module" src="/avatar_static/${V}/screen.js"></script>`);
   const f = path.join(root, 'frontend', u.pathname.replace(`/avatar_static/${V}/`, ''));
   if (u.pathname.startsWith('/avatar_static/') && fs.existsSync(f)) return r.setHeader('content-type', type[f.split('.').pop()] || 'application/octet-stream'), fs.createReadStream(f).pipe(r);
   r.statusCode = 404; r.end();
 }).listen(18123, '127.0.0.1', () => {
   fs.mkdirSync(out + '/profile', { recursive: true });
-  fs.writeFileSync(out + '/profile/config.json', JSON.stringify({ url: 'http://127.0.0.1:18123', login: { safe: false, value: 'x' }, screen: 'main' }));
+  fs.writeFileSync(out + '/profile/config.json', JSON.stringify({ ...(process.env.AVATAR_TEST_FRESH ? {} : { url: 'http://127.0.0.1:18123', login: { safe: false, value: 'x' } }), screen: 'main' }));
   // Das falsche Mikrofon: 24 s Stille mit leisem Rauschen, dann „Hey Argus“
   const wav = fs.readFileSync(path.join(__dirname, 'hey_argus.wav')), voice = wav.subarray(44), quiet = (sec) => { const b = Buffer.alloc(sec * 32000); for (let i = 0; i < b.length; i += 2) b.writeInt16LE(Math.round(Math.random() * 6 - 3), i); return b; };
   const sound = Buffer.concat([quiet(24), voice, quiet(8)]), head = Buffer.from(wav.subarray(0, 44));

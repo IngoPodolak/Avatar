@@ -36,4 +36,16 @@ function tell(state) {
 }
 function close() { server?.close(); for (const s of all) s.destroy(); server = null; }
 
-module.exports = { open, tell, close, here: /raidpool/i.test(process.env.XDG_CURRENT_DESKTOP || '') };
+
+/** Anmeldung des Laptops mitbenutzen: { url, token, until }. null = dort ist niemand angemeldet. */
+async function account() {
+  const base = process.env.XDG_DATA_HOME || path.join(require('os').homedir(), '.local/share');
+  const key = fs.readFileSync(path.join(base, 'raidpool-os', 'key'), 'utf8').trim();
+  const r = await fetch('http://localhost:8790/x/os/avatar', { headers: { 'X-RAIDPool-Key': key }, signal: AbortSignal.timeout(15000) });
+  if (r.status === 401 || r.status === 404) return null; // 404: ältere Fassung von RAIDPool OS
+  if (!r.ok) throw Error('offline');
+  const d = await r.json();
+  return { url: new URL(d.ha).origin, token: d.access_token, until: d.until * 1000 };
+}
+
+module.exports = { account, open, tell, close, here: /raidpool/i.test(process.env.XDG_CURRENT_DESKTOP || '') };

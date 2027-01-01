@@ -62,9 +62,16 @@ function retry(why) {
   loadT = setTimeout(load, wait * 1000);
   wait = Math.min(60, wait * 2);
 }
-function load() {
+async function load() {
   clearTimeout(loadT);
-  if (!store.load().url || !store.login()) return link('auth');
+  if (!store.login() && await auth.system() && !TEST && boot.url !== store.load().url && store.load().url.startsWith('http://')) {
+    // Die Mikrofon-Freigabe für http wird nur beim Start gelesen
+    app.relaunch(); app.quitting = true; return app.quit();
+  }
+  if (!store.load().url || !auth.ready()) {
+    if (panel.here && store.load().system) loadT = setTimeout(load, 20000); // vielleicht meldet sich gleich jemand am Laptop an
+    return link('auth');
+  }
   makeWindow();
   link('wait');
   win.loadURL(store.load().url + '/avatar/screen').catch(() => {});
@@ -218,7 +225,7 @@ function settings() {
 }
 const level = () => ({ mic: ears.mic, level: ears.level, ago: ears.at ? Math.round((Date.now() - ears.at) / 1000) : -1, need: store.load().wake_level });
 ears.onLevel = () => prefs?.webContents.send('set:level', level());
-const snapshot = () => { const { login, ...c } = store.load(); return { config: c, signedIn: !!login, now: { ...now, ear: c.wake && now.link === 'up' ? earText() : '', words: ears.WORDS, level: level() }, de, version: app.getVersion(), update, failed, linux: LINUX, canUpdate: canUpdate() }; };
+const snapshot = () => { const { login, ...c } = store.load(); return { config: c, signedIn: !!login || auth.shared(), now: { ...now, ear: c.wake && now.link === 'up' ? earText() : '', words: ears.WORDS, level: level() }, de, version: app.getVersion(), update, failed, linux: LINUX, canUpdate: canUpdate() }; };
 const changed = () => prefs?.webContents.send('set:change', snapshot());
 const own = (e) => prefs && e.sender === prefs.webContents;
 function change(patch) {
