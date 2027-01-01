@@ -10,6 +10,7 @@ import asyncio
 import base64
 from collections.abc import Callable
 import contextlib
+import datetime as dt
 import inspect
 import logging
 import time
@@ -358,10 +359,6 @@ class LiveSession:
 
     async def _call(self, session: Any, call: Any) -> None:
         """Run a tool of Home Assistant."""
-        from homeassistant.components.google_generative_ai_conversation import (  # noqa: PLC0415
-            entity as google,
-        )
-
         if call.name == END:
             self.send({"type": "bye"})
             with contextlib.suppress(Exception):
@@ -374,13 +371,13 @@ class LiveSession:
         self.send({"type": "tool", "name": call.name})
         try:
             assert self.api
-            args = google._escape_decode(dict(call.args or {}))  # noqa: SLF001
+            args = clean_args(dict(call.args or {}))
             result = await self.api.async_call_tool(
                 llm.ToolInput(tool_name=call.name, tool_args=args)
             )
             data = getattr(result, "data", result)
             self.targets += result_targets(data)
-            response = google._validate_tool_results(dict(data))  # noqa: SLF001
+            response = plain(dict(data))
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Tool %s failed: %s", call.name, err)
             response = {"error": type(err).__name__, "error_text": str(err)}
@@ -388,6 +385,27 @@ class LiveSession:
             await session.send_tool_response(
                 function_responses=[{"id": call.id, "name": call.name, "response": response}]
             )
+
+
+def clean_args(args: dict[str, Any]) -> dict[str, Any]:
+    """Undo the escaping some models add, in the way this version of Home Assistant does it; 2027.1 no longer does."""
+    from homeassistant.components.google_generative_ai_conversation import (  # noqa: PLC0415
+        entity as google,
+    )
+
+    decode = getattr(google, "_escape_decode", None)
+    return decode(args) if decode else args
+
+
+def plain(value: Any) -> Any:
+    """Turn dates and times into text, JSON does not know them."""
+    if isinstance(value, (dt.time, dt.date)):
+        return value.isoformat()
+    if isinstance(value, (list, tuple)):
+        return [plain(item) for item in value]
+    if isinstance(value, dict):
+        return {key: plain(item) for key, item in value.items()}
+    return value
 
 
 async def async_search(client: Any, question: str, system: str) -> tuple[str, list[str]]:

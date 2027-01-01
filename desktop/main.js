@@ -27,7 +27,7 @@ if (boot.url.startsWith('http://')) app.commandLine.appendSwitch('unsafely-treat
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (LINUX) app.commandLine.appendSwitch('enable-transparent-visuals');
 // Kam über die Grafikkarte nichts auf den Bildschirm (siehe seen), wird auf dem Prozessor gezeichnet
-const SOFT = LINUX && !!boot.soft;
+const SOFT = LINUX && !!boot.cpu;
 if (SOFT) { app.commandLine.appendSwitch('use-gl', 'angle'); app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); }
 app.setAppUserModelId('io.github.ingopodolak.avatar');
 
@@ -61,7 +61,11 @@ function makeWindow() {
   c.on('did-fail-load', (_e, code, _d, _u, main) => { if (main && code !== -3) retry('offline'); });
   c.on('did-navigate', (_e, _u, code) => { if (code >= 400) retry(code === 404 ? 'missing' : 'offline'); else wait = 5; });
   c.on('render-process-gone', () => retry('offline'));
-  if (TEST) c.on('console-message', (e) => fs.appendFileSync(path.join(TEST, 'page.log'), `${e.level} ${e.message}\n`));
+  c.on('console-message', (e) => {
+    const f = /^\[avatar\] probe \d+ fps (\d+)/.exec(e.message);
+    if (f) fps.push(+f[1]);
+    if (TEST) fs.appendFileSync(path.join(TEST, 'page.log'), `${e.level} ${e.message}\n`);
+  });
   win.on('close', (e) => { if (!app.quitting) { e.preventDefault(); win.hide(); } });
 }
 const mine = (u) => { try { return !!store.load().url && new URL(u).origin === store.load().url; } catch { return false; } };
@@ -200,7 +204,7 @@ const ORDER = {
 
 // ---- Der Schreibtisch sagt, was von den Fenstern wirklich zu sehen ist. Einmal je Fassung und bei Störungen steht das im Protokoll
 // des eigenen Home Assistant: nur technische Angaben, keine Inhalte
-const trouble = [];
+const trouble = [], fps = [];
 let noted = '';
 app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && trouble.length < 5) trouble.push(`${d.type} ${d.reason}`); });
 async function seen(list) {
@@ -211,8 +215,8 @@ async function seen(list) {
   const mark = app.getVersion() + (bad ? '!' : '');
   if (noted === mark || store.load().noted === mark) return;
   noted = mark;
-  const gpu = app.getGPUFeatureStatus();
-  const message = `Avatar ${app.getVersion()}, Fenster ${bad ? 'gestört' : 'in Ordnung'}: ` + JSON.stringify({ fenster: list, offen: now.open, ton: store.load().volume, prozessor: SOFT, webgl: gpu.webgl, zeichnen: gpu.gpu_compositing, schirme: screen.getAllDisplays().map((d) => [d.bounds.width, d.bounds.height, d.scaleFactor]), abbrueche: trouble });
+  const gpu = app.getGPUFeatureStatus(), info = await app.getGPUInfo('complete').catch(() => null);
+  const message = `Avatar ${app.getVersion()}, Fenster ${bad ? 'gestört' : 'in Ordnung'}: ` + JSON.stringify({ fenster: list, offen: now.open, ton: store.load().volume, bilder: fps.slice(-4), karte: info?.auxAttributes?.glRenderer, prozessor: SOFT, webgl: gpu.webgl, zeichnen: gpu.gpu_compositing, schirme: screen.getAllDisplays().map((d) => [d.bounds.width, d.bounds.height, d.scaleFactor]), abbrueche: trouble });
   try {
     const t = await auth.token();
     const r = t && await fetch(store.load().url + '/api/services/system_log/write', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ message, level: 'warning', logger: 'avatar.desktop' }), signal: AbortSignal.timeout(15000) });
@@ -223,7 +227,7 @@ async function seen(list) {
 /** Neu starten und fortan auf dem Prozessor zeichnen. */
 function soften() {
   if (!LINUX || SOFT || app.quitting || (TEST && !process.env.AVATAR_TEST_STAY)) return;
-  store.save({ soft: true });
+  store.save({ cpu: true });
   again(process.argv.slice(1)); app.quitting = true; app.quit();
 }
 
@@ -401,8 +405,8 @@ app.whenReady().then(() => {
   const may = (wc, perm, origin) => (ears.is(wc) && perm === 'media') || (!!win && wc === win.webContents && mine(origin || '') && ['media', 'speaker-selection'].includes(perm));
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(may(wc, perm, d.requestingUrl) && !(d.mediaTypes || []).includes('video')));
   session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => may(wc, perm, origin));
-  // Ohne 3D über die Grafikkarte gäbe es keine Figur
-  if (LINUX) app.getGPUInfo('basic').catch(() => {}).then(() => { if (/^(disabled|unavailable)/.test(app.getGPUFeatureStatus().webgl || '')) soften(); });
+  // Ohne 3D über die Grafikkarte gäbe es keine Figur. Erst nach gpu-info-update stimmt die Auskunft, vorher heißt es immer „aus“
+  if (LINUX && !SOFT) { let t; app.on('gpu-info-update', () => { clearTimeout(t); t = setTimeout(() => { if (/^(disabled|unavailable)/.test(app.getGPUFeatureStatus().webgl || '')) soften(); }, 2500); }); }
   tray = new Tray(icon('tray-off.png'));
   tray.on('click', () => run('toggle'));
   ears.init(heard, () => { menu(); changed(); });
