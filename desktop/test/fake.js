@@ -23,6 +23,7 @@ const srv = http.createServer((q, r) => {
   const p = spawn(process.argv[3], [...process.argv.slice(4), '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + path.join(out, 'mic.wav')], { stdio: 'inherit', env: { ...process.env, AVATAR_TEST: out } });
   const t = setTimeout(() => { console.error('Zeit abgelaufen'); p.kill(); }, 150000);
   p.on('exit', () => {
+    if (process.env.AVATAR_TEST_STAY) return setTimeout(() => process.exit(0), 150000); // hat sich neu gestartet, der Ersatz für Home Assistant bleibt
     clearTimeout(t);
     for (const f of ['page.log', 'state.log', 'result.json']) if (fs.existsSync(`${out}/${f}`)) console.log(f + '\n' + fs.readFileSync(`${out}/${f}`, 'utf8'));
     const r = fs.existsSync(out + '/result.json') && JSON.parse(fs.readFileSync(out + '/result.json'));
@@ -33,12 +34,19 @@ let early = false;
 new WebSocketServer({ server: srv, path: '/api/websocket' }).on('connection', (s) => {
   const send = (m) => s.send(JSON.stringify(m));
   send({ type: 'auth_required' });
-  s.on('message', (b) => {
+  let loud = 0, parts = 0;
+  s.on('message', (b, binary) => {
+    if (binary) { // Ton vom Mikrofon: kommt er an, und ist er mehr als Stille?
+      for (let i = 1; i + 1 < b.length; i += 2) loud = Math.max(loud, Math.abs(b.readInt16LE(i)));
+      if (++parts % 20 === 0) fs.writeFileSync(out + '/ton.json', JSON.stringify({ parts, loud }));
+      return;
+    }
     const m = JSON.parse(b);
     if (m.type === 'auth') return send({ type: 'auth_ok' });
     // Wie nach einem Neustart: Der Avatar ist beim ersten Fragen noch nicht geladen
     if (m.type === 'avatar/subscribe' && !early) { early = true; return send({ id: m.id, type: 'result', success: false, error: { code: 'unknown_command', message: 'Unknown command.' } }); }
     send({ id: m.id, type: 'result', success: true, result: m.type === 'get_config' ? { language: 'de' } : m.type.endsWith('pipeline/list') ? { preferred_pipeline: 'a', pipelines: [{ id: 'a', name: 'Haus', wake_word_id: 'hey_mycroft' }, { id: 'b', name: 'PC', wake_word_id: 'hey_argus' }] } : {} });
+    if (m.type === 'assist_pipeline/run') return send({ id: m.id, type: 'event', event: { type: 'run-start', data: { runner_data: { stt_binary_handler_id: 1 } } } });
     if (m.type !== 'avatar/subscribe') return;
     const ev = (event) => send({ id: m.id, type: 'event', event });
     ev({ type: 'config', version: V, rules: [], avatar: argus, avatars });

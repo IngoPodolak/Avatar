@@ -13,15 +13,21 @@ const panel = require('./panel');
 
 const ORDERS = { '--talk': 'toggle', '--type': 'type', '--close': 'close' };
 const order = (argv) => Object.entries(ORDERS).find(([k]) => argv.includes(k))?.[1];
-if (!app.requestSingleInstanceLock()) app.exit(0);
+// Unter Linux immer über X11 (auf Wayland-Schreibtischen über Xwayland): Nur dort darf ein Fenster über allen anderen liegen und einen
+// Umriss haben. Chromium entscheidet das, bevor dieses Programm läuft, deshalb muss die Angabe schon beim Start dabeistehen
+const X11 = '--ozone-platform=x11';
+const again = (args) => app.relaunch({ args, ...(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : {}) });
+const wayland = LINUX && !process.argv.some((a) => a.startsWith('--ozone-platform=')) && (process.env.XDG_SESSION_TYPE === 'wayland' || (!!process.env.WAYLAND_DISPLAY && process.env.XDG_SESSION_TYPE !== 'x11'));
+if (wayland) { again([...process.argv.slice(1), X11]); app.exit(0); }
+if (!wayland && !app.requestSingleInstanceLock()) app.exit(0);
 
 const boot = store.load();
 // Im Heimnetz ohne https gibt Chromium das Mikrofon sonst nicht frei; gilt nur für die eigene Adresse
 if (boot.url.startsWith('http://')) app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', boot.url);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-if (LINUX) { app.commandLine.appendSwitch('ozone-platform', 'x11'); app.commandLine.appendSwitch('enable-transparent-visuals'); }
-// RAIDPool OS: Über die Grafikkarte erschienen auf manchen Laptops weder Figur noch Fenster. Gezeichnet wird dort auf dem Prozessor
-const SOFT = LINUX && panel.here && !boot.gpu;
+if (LINUX) app.commandLine.appendSwitch('enable-transparent-visuals');
+// Kam über die Grafikkarte nichts auf den Bildschirm (siehe seen), wird auf dem Prozessor gezeichnet
+const SOFT = LINUX && !!boot.soft;
 if (SOFT) { app.commandLine.appendSwitch('use-gl', 'angle'); app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); }
 app.setAppUserModelId('io.github.ingopodolak.avatar');
 
@@ -69,7 +75,7 @@ async function load() {
   clearTimeout(loadT);
   if (!store.login() && await auth.system() && !TEST && boot.url !== store.load().url && store.load().url.startsWith('http://')) {
     // Die Mikrofon-Freigabe für http wird nur beim Start gelesen
-    app.relaunch(); app.quitting = true; return app.quit();
+    again(process.argv.slice(1)); app.quitting = true; return app.quit();
   }
   if (!store.load().url || !auth.ready()) {
     if (panel.here && store.load().system) loadT = setTimeout(load, 20000); // vielleicht meldet sich gleich jemand am Laptop an
@@ -200,6 +206,7 @@ app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && troub
 async function seen(list) {
   if (!panel.here || now.link !== 'up') return;
   const shows = (w) => w.mapped && w.visible && w.opacity > 200 && w.rect[2] > 1 && w.rect[3] > 1;
+  if (!list.length && !now.open) return;
   const bad = !list.length || !list.every(shows) || trouble.length > 0;
   const mark = app.getVersion() + (bad ? '!' : '');
   if (noted === mark || store.load().noted === mark) return;
@@ -211,6 +218,13 @@ async function seen(list) {
     const r = t && await fetch(store.load().url + '/api/services/system_log/write', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ message, level: 'warning', logger: 'avatar.desktop' }), signal: AbortSignal.timeout(15000) });
     if (r?.ok) store.save({ noted: mark }); else noted = '';
   } catch { noted = ''; }
+  if (bad) soften();
+}
+/** Neu starten und fortan auf dem Prozessor zeichnen. */
+function soften() {
+  if (!LINUX || SOFT || app.quitting || (TEST && !process.env.AVATAR_TEST_STAY)) return;
+  store.save({ soft: true });
+  again(process.argv.slice(1)); app.quitting = true; app.quit();
 }
 
 // ---- Tray
@@ -275,7 +289,7 @@ ipcMain.handle('set:login', async (e, url) => {
     const origin = await auth.probe(url);
     await auth.login(origin, prefs);
     // Die Mikrofon-Freigabe für http wird nur beim Start gelesen
-    if (origin !== before && origin.startsWith('http://')) { app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden').concat('--settings') }); app.quitting = true; return app.quit(); }
+    if (origin !== before && origin.startsWith('http://')) { again(process.argv.slice(1).filter((a) => a !== '--hidden').concat('--settings')); app.quitting = true; return app.quit(); }
     load();
   } catch (err) { failed = err.message; } finally { busy = false; changed(); }
 });
@@ -301,7 +315,7 @@ function autostart() {
   fs.mkdirSync(dir, { recursive: true });
   // RAIDPool OS bringt einen eigenen Autostart mit, den nur ein Eintrag gleichen Namens abschaltet
   if (!on) return fs.writeFileSync(f, '[Desktop Entry]\nType=Application\nName=Avatar\nHidden=true\n');
-  fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=Avatar\nExec="${process.env.APPIMAGE || process.execPath}" --hidden\nIcon=avatar-desktop\nX-GNOME-Autostart-enabled=true\n`);
+  fs.writeFileSync(f, `[Desktop Entry]\nType=Application\nName=Avatar\nExec="${process.env.APPIMAGE || process.execPath}" ${X11} --hidden\nIcon=avatar-desktop\nX-GNOME-Autostart-enabled=true\n`);
 }
 
 // ---- Updates wie bei RAIDPool: beim Start und alle 6 Stunden prüfen, auf Wunsch still installieren
@@ -387,6 +401,8 @@ app.whenReady().then(() => {
   const may = (wc, perm, origin) => (ears.is(wc) && perm === 'media') || (!!win && wc === win.webContents && mine(origin || '') && ['media', 'speaker-selection'].includes(perm));
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(may(wc, perm, d.requestingUrl) && !(d.mediaTypes || []).includes('video')));
   session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => may(wc, perm, origin));
+  // Ohne 3D über die Grafikkarte gäbe es keine Figur
+  if (LINUX) app.getGPUInfo('basic').catch(() => {}).then(() => { if (/^(disabled|unavailable)/.test(app.getGPUFeatureStatus().webgl || '')) soften(); });
   tray = new Tray(icon('tray-off.png'));
   tray.on('click', () => run('toggle'));
   ears.init(heard, () => { menu(); changed(); });

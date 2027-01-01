@@ -67,7 +67,10 @@
       "icon": "icons/icon.png",
       "category": "Utility",
       "executableName": "avatar-desktop",
-      "artifactName": "Avatar-${version}-linux.${ext}"
+      "artifactName": "Avatar-${version}-linux.${ext}",
+      "executableArgs": [
+        "--ozone-platform=x11"
+      ]
     }
   }
 }
