@@ -7,6 +7,7 @@ const type = { js: 'text/javascript', json: 'application/json', mp3: 'audio/mpeg
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
   if (u.pathname === '/auth/token') return r.setHeader('content-type', 'application/json'), r.end(JSON.stringify({ access_token: 'x', expires_in: 1800 }));
+  if (u.pathname === '/api/services/system_log/write') { let b = ''; q.on('data', (d) => { b += d; }); return q.on('end', () => { fs.appendFileSync(out + '/bericht.log', b + '\n'); r.end('[]'); }); }
   if (u.pathname === '/avatar/screen') return r.setHeader('content-type', 'text/html'), r.end(`<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}#a{position:fixed;inset:0}</style><div id="a"></div><script type="module" src="/avatar_static/${V}/screen.js"></script>`);
   const f = path.join(root, 'frontend', u.pathname.replace(`/avatar_static/${V}/`, ''));
   if (u.pathname.startsWith('/avatar_static/') && fs.existsSync(f)) return r.setHeader('content-type', type[f.split('.').pop()] || 'application/octet-stream'), fs.createReadStream(f).pipe(r);

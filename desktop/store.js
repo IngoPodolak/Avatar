@@ -6,7 +6,7 @@ const path = require('path');
 const DEFAULTS = {
   url: '', display: 'pc', layout: 'auto', zoom: 100, volume: 100, screen: 'mouse', quiet: false,
   talk: 'normal', voice: 'avatar', voice_view: 'avatar', pipeline: '', live_voice: '', barge_in: true,
-  follow_up: true, look: 'dark', mic: '', mic_label: '', wake: true, wake_word: '', wake_level: 0.5, hotkey: 'CommandOrControl+Alt+A', hotkey_type: '', autostart: true, auto_update: true, system: true,
+  follow_up: true, look: 'dark', mic: '', mic_label: '', wake: true, wake_word: '', wake_level: 0.5, hotkey: 'CommandOrControl+Alt+A', hotkey_type: '', autostart: true, auto_update: true, system: true, gpu: false, noted: '',
 };
 const file = () => path.join(app.getPath('userData'), 'config.json');
 let data;

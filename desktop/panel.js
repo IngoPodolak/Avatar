@@ -21,7 +21,7 @@ function open(act) {
     s.on('data', (d) => {
       const l = (rest + d).split('\n');
       rest = l.pop().slice(-4096);
-      for (const t of l) { try { act(String(JSON.parse(t).do)); } catch { /* keine gültige Nachricht */ } }
+      for (const t of l) { try { const m = JSON.parse(t); act(String(m.do), m); } catch { /* keine gültige Nachricht */ } }
     });
     if (last) s.write(last);
   });

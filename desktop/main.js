@@ -20,6 +20,9 @@ const boot = store.load();
 if (boot.url.startsWith('http://')) app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', boot.url);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (LINUX) { app.commandLine.appendSwitch('ozone-platform', 'x11'); app.commandLine.appendSwitch('enable-transparent-visuals'); }
+// RAIDPool OS: Über die Grafikkarte erschienen auf manchen Laptops weder Figur noch Fenster. Gezeichnet wird dort auf dem Prozessor
+const SOFT = LINUX && panel.here && !boot.gpu;
+if (SOFT) { app.commandLine.appendSwitch('use-gl', 'angle'); app.commandLine.appendSwitch('use-angle', 'swiftshader'); app.commandLine.appendSwitch('enable-unsafe-swiftshader'); }
 app.setAppUserModelId('io.github.ingopodolak.avatar');
 
 let win, tray, prefs, hideT, loadT, busy = false, update = '', wait = 5, failed = '';
@@ -188,6 +191,27 @@ const ORDER = {
   toggle: () => run('toggle'), type: () => run('type'), close: () => run('close'), settings: () => settings(),
   quiet: () => change({ quiet: !store.load().quiet }), wake: () => change({ wake: !store.load().wake }), quit: () => { app.quitting = true; app.quit(); },
 };
+
+// ---- Der Schreibtisch sagt, was von den Fenstern wirklich zu sehen ist. Einmal je Fassung und bei Störungen steht das im Protokoll
+// des eigenen Home Assistant: nur technische Angaben, keine Inhalte
+const trouble = [];
+let noted = '';
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && trouble.length < 5) trouble.push(`${d.type} ${d.reason}`); });
+async function seen(list) {
+  if (!panel.here || now.link !== 'up') return;
+  const shows = (w) => w.mapped && w.visible && w.opacity > 200 && w.rect[2] > 1 && w.rect[3] > 1;
+  const bad = !list.length || !list.every(shows) || trouble.length > 0;
+  const mark = app.getVersion() + (bad ? '!' : '');
+  if (noted === mark || store.load().noted === mark) return;
+  noted = mark;
+  const gpu = app.getGPUFeatureStatus();
+  const message = `Avatar ${app.getVersion()}, Fenster ${bad ? 'gestört' : 'in Ordnung'}: ` + JSON.stringify({ fenster: list, offen: now.open, ton: store.load().volume, prozessor: SOFT, webgl: gpu.webgl, zeichnen: gpu.gpu_compositing, schirme: screen.getAllDisplays().map((d) => [d.bounds.width, d.bounds.height, d.scaleFactor]), abbrueche: trouble });
+  try {
+    const t = await auth.token();
+    const r = t && await fetch(store.load().url + '/api/services/system_log/write', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ message, level: 'warning', logger: 'avatar.desktop' }), signal: AbortSignal.timeout(15000) });
+    if (r?.ok) store.save({ noted: mark }); else noted = '';
+  } catch { noted = ''; }
+}
 
 // ---- Tray
 const status = () => ({ up: L('Verbunden', 'Connected'), wait: L('Verbindet …', 'Connecting …'), offline: L('Home Assistant nicht erreichbar', 'Home Assistant not reachable'), missing: L('Avatar-Integration ab 0.4.0 fehlt', 'Avatar integration 0.4.0 missing'), error: L('Fehler bei der Verbindung', 'Connection error') }[now.link] || L('Anmelden …', 'Sign in …'));
@@ -366,7 +390,7 @@ app.whenReady().then(() => {
   tray = new Tray(icon('tray-off.png'));
   tray.on('click', () => run('toggle'));
   ears.init(heard, () => { menu(); changed(); });
-  panel.open((what) => ORDER[what]?.());
+  panel.open((what, m) => (what === 'seen' ? Array.isArray(m.list) && seen(m.list.slice(0, 6)) : ORDER[what]?.()));
   menu(); keys(); autostart(); updates(); load();
   powerMonitor.on('resume', () => setTimeout(() => { ears.again(); if (now.link === 'up') send('net'); else load(); }, 3000));
   // In RAIDPool OS startet er still mit, das Symbol in der Statusleiste führt zur Anmeldung
